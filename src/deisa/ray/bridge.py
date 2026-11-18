@@ -71,15 +71,30 @@ class Bridge(IBridge):
 
     Attributes
     ----------
+    bridge_id : int
+        Rank-derived identifier of this bridge, taken from
+        ``comm.Get_rank()``.
+    arrays_metadata : dict[str, dict]
+        Validated copy of the array metadata, including the sentinel array
+        added by bridge ``0``.
+    comm : deisa.core.ICommunicator
+        Communicator used for collective operations.
     node_id : str
-        The ID of the node this Bridge is associated with.
+        The ID of the Ray node this bridge is associated with.
+    node_actor : RayActorHandle
+        Detached scheduling actor that receives this bridge's chunks.
+    head_actor : RayActorHandle or None
+        Cached handle to the global head actor; populated lazily by
+        :meth:`get`.
 
     Notes
     -----
     The Bridge automatically initializes Ray if it hasn't been initialized yet.
     The scheduling actor is created with a detached lifetime to persist beyond
     the Bridge initialization. The actor uses node affinity scheduling to ensure
-    it runs on the specified node.
+    it runs on the specified node. Construction is collective: after all
+    metadata is exchanged, every rank enters ``comm.barrier()`` and then asks
+    its node actor to finalize registration.
 
     Examples
     --------
@@ -104,8 +119,9 @@ class Bridge(IBridge):
         )
     """
 
-    # TODO: add exception handler? what should default be? If bridge is not instantiated,
-    # should sim crash? Keep going?
+    # Construction failures propagate to the simulation on purpose: a bridge
+    # that cannot connect would make every later send fail silently. Runtime
+    # errors inside send() are handled separately (see Bridge.send).
     def __init__(
         self,
         comm: ICommunicator,
@@ -124,8 +140,16 @@ class Bridge(IBridge):
         arrays_metadata : Dict[str, Dict]
             Dictionary that describes the arrays being shared by the simulation.
             Keys represent the name of the array while the values are
-            dictionaries that must at least declare the metadata expected by
-            :meth:`validate_arrays_meta`.
+            dictionaries that must declare ``global_shape``, ``chunk_shape``,
+            and ``chunk_position`` (see :mod:`deisa.ray.validate`). Bridge
+            ``0`` automatically adds the internal
+            ``__deisa_last_iteration_array`` sentinel.
+        *args : Any
+            Rejected. Positional arguments beyond ``comm`` and
+            ``arrays_metadata`` are an error.
+        **kwargs : Any
+            Implementation hooks: ``_node_id``, ``scheduling_actor_cls``, and
+            ``_init_retries``. Unknown keywords are rejected.
 
         Raises
         ------
@@ -135,14 +159,18 @@ class Bridge(IBridge):
         ValueError
             If ``comm`` is ``None``.
         TypeError
-            If ``comm`` does not implement :class:`deisa.core.ICommunicator`.
+            If positional or unknown keyword arguments are supplied, or if
+            ``comm`` does not implement :class:`deisa.core.ICommunicator`.
 
         Notes
         -----
         This method automatically initializes Ray if it hasn't been initialized
         yet. The scheduling actor is created with a detached lifetime and uses
-        node affinity scheduling when `_node_id` is None. The first remote call
-        to the scheduling actor serves as a readiness check.
+        node affinity scheduling when ``_node_id`` is ``None``. The first
+        remote call to the scheduling actor serves as a readiness check. After
+        exchanging metadata, construction blocks in a communicator barrier and
+        in ``finalize_registration`` until every bridge has connected and the
+        analytics side is ready.
         """
         if args:
             raise TypeError(f"Bridge.__init__() takes 3 positional arguments but {len(args) + 3} were given")
@@ -267,15 +295,23 @@ class Bridge(IBridge):
 
         Notes
         -----
-        The chunk is stored in Ray's object store with the node actor as the owner,
-        ensuring the reference persists even after the simulation script terminates.
-        This method blocks until the node actor has the chunk.
+        The chunk is copied into Ray's object store from the calling process
+        and only its reference is sent to the node actor. The call blocks
+        until the node actor has accepted the chunk and has either forwarded
+        the node's complete set of chunks for this timestep to the head actor
+        or joined the wait for that to happen.
+
+        Only :class:`~deisa.ray.errors.ContractError` is re-raised.
+        Unexpected errors are reported to stderr by the default exception
+        handler and swallowed so that a transient analytics failure does not
+        crash the simulation. Callers that need strict failure semantics
+        should use the lower-level actor API.
 
         Raises
         ------
         ContractError
             When the scheduling node detects a contract violation for the
-            provided chunk.
+            provided chunk, for example an undeclared array name.
 
         Returns
         -------
@@ -326,8 +362,16 @@ class Bridge(IBridge):
         Parameters
         ----------
         timestep : int
-            The timestep index corresponding to the sentinel chunk.
+            The timestep index attached to the sentinel chunk, normally the
+            first timestep after the last real send.
 
+        Notes
+        -----
+        All participating bridges must call ``close`` because the method
+        starts with a communicator barrier. Only bridge ``0`` sends the
+        ``__deisa_last_iteration_array`` sentinel; analytics stop when that
+        sentinel is dequeued. The method is idempotent: after the first call
+        it returns immediately.
         """
         if self._closed:
             return
@@ -358,7 +402,7 @@ class Bridge(IBridge):
         node_actor_options: Mapping[str, Any] | None = None,
     ) -> None:
         """
-        Create (or get) the node actor and register arrays metadata.
+        Create or retrieve the node actor for this bridge's Ray node.
 
         Parameters
         ----------
@@ -373,8 +417,17 @@ class Bridge(IBridge):
         Raises
         ------
         RuntimeError
-            If the node actor cannot be created or readied after
-            ``_init_retries`` attempts.
+            If the node actor cannot be created after ``_init_retries``
+            attempts. Because the actor waits for the head actor, each failed
+            attempt can spend up to its internal timeout, so the total wait
+            may be several minutes.
+
+        Notes
+        -----
+        ``get_if_exists=True`` in the actor options makes concurrent bridges
+        on the same node resolve to a single detached actor. Metadata is
+        registered afterwards by :meth:`_exchange_chunks_meta_with_node_actor`;
+        this method only creates the handle.
         """
         if node_actor_options is None:
             node_actor_options = get_node_actor_options(

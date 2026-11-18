@@ -78,8 +78,9 @@ Feedback from analytics to simulation
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Analytics callbacks can publish small timestamped feedback values that the
-simulation can retrieve collectively through the bridges. The values are stored in a global named feedback queue which the simulation can 
-query or retrieve.
+simulation can retrieve collectively through the bridges. Values are stored in
+a fixed-size queue per key on the head actor, and the simulation can query one
+timestep or retrieve the retained queue.
 
 On the analytics side, call ``Deisa.set`` with a key, value, and timestep:
 
@@ -99,8 +100,8 @@ order. Publishing the same timestep twice or publishing an older timestep raises
 ``ValueError``.
 
 On the simulation side, every bridge must call ``Bridge.get`` in the same order
-for a given key and timestep. Bridge ``0`` checks the global feedback queue and
-broadcasts the result to the other bridges. 
+for a given key and timestep. Bridge ``0`` reads the per-key queue on the head
+actor and broadcasts the result to the other bridges.
 
 .. code-block:: python
 
@@ -224,8 +225,10 @@ callback is not called in either ``AND`` or ``OR`` mode.
     t = 3                        none of these arrays     do not run        do not run
 
 In both modes, callback arguments are still lists of ``DeisaArray`` objects.
-With ``when="OR"``, a list may be reused from an older timestep if that array
-did not produce a new share for the current trigger.
+With ``when="OR"``, the callback can run more than once for the same timestep:
+each newly arriving requested array can trigger it once. A list may be reused
+from an older timestep if that array did not produce a new share for the
+current trigger.
 
 Sliding window
 ^^^^^^^^^^^^^^
@@ -275,7 +278,7 @@ any operation that needs a minimum number of timesteps.
             return
 
         five_point_average = sum(
-            timestep for timestep in temperature
+            array for array in temperature
         ) / 5
         print("five-point average:", five_point_average.mean().compute())
 
@@ -298,7 +301,7 @@ Dask's ``persist`` is supported:
     def track_vorticity(vorticity: list[DeisaArray]):
         total_vorticity = vorticity[0].sum().persist()
 
-        # The result is still a Dask array, but the sum is computing in the background.
+        # The result is still a Dask array, but the sum is being computed in the background.
         assert isinstance(total_vorticity, da.Array)
 
         print("t=", vorticity[0].t, "total vorticity=", total_vorticity.compute())

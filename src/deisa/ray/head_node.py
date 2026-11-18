@@ -1,3 +1,12 @@
+"""The global head actor that assembles arrays and buffers feedback.
+
+One head actor exists per cluster. Scheduling actors report their chunk
+references to it; once every owner of an array timestep has reported, the head
+actor builds the full Dask array and puts it on ``arrays_ready`` for the
+analytics loop. It also stores the timestamped feedback values that bridges
+read through :meth:`deisa.ray.bridge.Bridge.get`.
+"""
+
 import asyncio
 from collections import deque
 from collections.abc import Hashable
@@ -29,26 +38,31 @@ class HeadNodeActor:
     Attributes
     ----------
     scheduling_actors : dict[str, RayActorHandle]
-        Mapping from scheduling actor IDs to their actor handles.
-    new_array_created : dict[str, asyncio.Event]
-        Events used for per-array readiness tracking.
+        Mapping from scheduling actor IDs (Ray node IDs) to their handles.
+    new_array_created : dict[str, asyncio.Lock]
+        One lock per array, guarding creation of the per-timestep entry in
+        :attr:`~deisa.ray.types.DaskArrayData.chunk_refs`.
     max_simulation_ahead : int
-        Configured lookahead to throttle array creation.
-    semaphore_per_array : dict[str, asyncio.Semaphore]
-        Semaphores used to limit in-flight arrays per array name.
+        Configured lookahead stored for callers. It is currently not used to
+        throttle array creation inside this actor.
     arrays_ready : asyncio.Queue[tuple[str, Timestep, da.Array]]
-        Queue of ready arrays waiting to be consumed by analytics.
+        Queue of ready arrays waiting to be consumed by analytics, in the
+        order they were completed.
     registered_arrays : dict[str, DaskArrayData]
         Metadata holders for each registered array.
     analytics_ready_for_execution : asyncio.Event
         Event set once analytics are ready to consume arrays.
+    feedback_queues : dict[Hashable, deque[tuple[Timestep, Any]]]
+        Fixed-size per-key feedback queues read by the bridges.
+    feedback_queue_size : int
+        Maximum number of feedback entries retained per key.
 
     Notes
     -----
     This is a Ray remote actor that must be created using
-    `HeadNodeActor.options(**get_head_actor_options()).remote(...)`. The actor
-    coordinates between simulation nodes (via scheduling actors) and analytics
-    that consume the constructed arrays.
+    ``HeadNodeActor.options(**get_head_actor_options()).remote(...)``. The
+    actor coordinates between simulation nodes (via scheduling actors) and
+    analytics that consume the constructed arrays.
     """
 
     # TODO: Discuss if max_pending_arrays should be here or in register callback. In that case, what
@@ -74,16 +88,17 @@ class HeadNodeActor:
 
         Notes
         -----
-        The semaphore that limits in-flight arrays is instantiated in
-        :meth:`register_arrays`. Here we only create the shared state that
-        persists for the lifetime of the actor (registered array metadata,
-        the queue of completed arrays, and the event used to signal array
-        creation).
+        No array is registered here. This initializer only creates the shared
+        state that lives for the actor's lifetime: the scheduling-actor map,
+        per-array locks, registered array metadata, the queue of completed
+        arrays, the analytics-ready event, and the feedback queues.
         """
         # For each ID of a actor_handle, the corresponding scheduling actor
         self.scheduling_actors: dict[str, RayActorHandle] = {}
 
-        # TODO: document what this event signals and update documentation
+        # One lock per array. It serializes the creation of the per-timestep
+        # placeholder in DaskArrayData.chunk_refs so concurrent scheduling
+        # actors agree on who creates the timestep.
         self.new_array_created: dict[str, asyncio.Lock] = {}
         self.max_simulation_ahead = max_simulation_ahead
 
@@ -163,8 +178,9 @@ class HeadNodeActor:
 
         Parameters
         ----------
-        actor_id_who_owns : int
-            Scheduling actor ID that owns the provided chunks.
+        actor_id_who_owns : ActorID
+            Scheduling actor identifier (a Ray node ID string) that owns the
+            provided chunks.
         array_name : str
             Name of the array being registered.
         nb_chunks_per_dim : tuple[int, ...]
@@ -186,8 +202,9 @@ class HeadNodeActor:
             self.new_array_created[array_name] = asyncio.Lock()
 
         array = self.registered_arrays[array_name]
-        # TODO no checks done for when all nodeactors have called this
-        # TODO missing check that analytics and sim have required/set same name of arrays, otherwise array is created and nothing happens
+        # TODO: verify that every node actor eventually calls this for the
+        # array. TODO: verify that the simulation and analytics agree on the
+        # array names; otherwise an array can be created with no consumer.
 
         for bridge_id, position, size in chunks_meta:
             array.update_meta(nb_chunks_per_dim, position, size, actor_id_who_owns, bridge_id)
@@ -200,8 +217,8 @@ class HeadNodeActor:
         ----------
         config : dict
             Configuration dictionary expected to contain the key
-            ``\"experimental_distributed_scheduling_enabled\"``. Additional
-            keys are stored unchanged for downstream consumers.
+            ``experimental_distributed_scheduling_enabled``. Additional keys
+            are stored unchanged for downstream consumers.
 
         Notes
         -----
@@ -335,12 +352,15 @@ class HeadNodeActor:
 
         Notes
         -----
-        If the timestep entry is missing, the method waits either for the
-        pending-array semaphore (creating the entry itself) or for another
-        actor to create it. When :class:`~deisa.ray.types.DaskArrayData`
-        reports the timestep as complete, the assembled Dask array (or
-        distributed-scheduling graph) is put into ``arrays_ready``. The
-        semaphore is released when analytics later consume the array.
+        The first actor to report a timestep installs a placeholder future
+        under the array's creation lock and then replaces it with a list; any
+        actor that finds the placeholder waits for that future before
+        appending its references. When
+        :class:`~deisa.ray.types.DaskArrayData` reports the timestep as
+        complete, the assembled Dask array (or distributed-scheduling graph)
+        is put into ``arrays_ready``. No back-pressure is applied here;
+        ``max_simulation_ahead`` is stored but not enforced, so producers are
+        not slowed down by a slow analytics consumer.
         """
         array = self.registered_arrays[array_name]
         array.update_dtype(timestep, dtype)
@@ -376,8 +396,9 @@ class HeadNodeActor:
         chunks = list(pos_to_ref.values())
         ref_to_list_of_chunks = ray.put(chunks)
 
-        # ray.get(ref_to_list_of_chunks) -> [ref_of_ref_chunk_i, ref_ref_chunk_i+1, ...] (belonging to actor that owns it)
-        # so I unpack it and give this ray ref.
+        # ``ref_to_list_of_chunks`` resolves to a list of chunk references
+        # owned by the reporting actor. Keep the outer reference and pass the
+        # position->ref mapping to DaskArrayData.
         is_ready = array.add_chunk_ref(ref_to_list_of_chunks, timestep, pos_to_ref)
 
         if is_ready:
@@ -427,10 +448,9 @@ class HeadNodeActor:
 
         Notes
         -----
-        This method blocks until an array is available in the `arrays_ready`
-        queue. When an array is retrieved, the pending-array semaphore is
-        released so new timesteps may be created. Called by analytics
-        components to pull work in order.
+        This method blocks until an array is available in the ``arrays_ready``
+        queue and removes it from the queue. It is called by the analytics
+        loop to pull work in completion order.
         """
         array = await self.arrays_ready.get()
         return array

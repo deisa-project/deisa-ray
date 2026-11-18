@@ -1,9 +1,20 @@
+"""Exception types and the default error reporter used across deisa-ray.
+
+:class:`ContractError` is raised when the simulation sends data in a way the
+analytics side cannot accept, for example a chunk for an array that was never
+declared. :class:`ConfigError` reports unsupported configuration values.
+"""
+
 import sys
 import traceback
 
 
 class ContractError(Exception):
-    """Exception raised when a contract or invariant is violated."""
+    """Exception raised when a contract or invariant is violated.
+
+    The bridge layer re-raises this exception to the simulation so that a
+    misconfigured array or chunk is reported instead of being silently dropped.
+    """
 
     def __init__(self, message="Contract not satisfied."):
         """
@@ -19,7 +30,7 @@ class ContractError(Exception):
 
 
 class ConfigError(RuntimeError):
-    """Raised when configuration is mutated after it has been locked."""
+    """Raised when a configuration value is missing, malformed, or unsupported."""
 
 
 def _default_exception_handler(e: BaseException):

@@ -1,3 +1,9 @@
+"""Analytics side of the getting-started example.
+
+Registers one callback on the ``temperature`` array, prints the field sum for
+each timestep, and writes a PNG named after the timestep.
+"""
+
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 

@@ -1,3 +1,13 @@
+"""Distributed Dask scheduler backed by the per-node scheduling actors.
+
+``deisa_ray_get`` is a drop-in Dask scheduler. It partitions a task graph
+across the scheduling actors registered with the head actor, sends each
+partition to its owner, and collects the requested keys. Chunk placeholders
+(:class:`~deisa.ray.types.ChunkRef`) pin chunk-producing tasks to the node
+that owns the chunk data; everything else is assigned by a partitioning
+strategy.
+"""
+
 import random
 from collections import Counter
 from collections.abc import Callable
@@ -29,20 +39,22 @@ def random_partitioning(dsk, scheduling_actors: dict) -> dict[str, int]:
 
     Returns
     -------
-    dict[str, int]
-        Dictionary mapping task keys to actor IDs. Each task is assigned
-        to one scheduling actor.
+    dict[GraphKey, ActorID]
+        Mapping from each task key to the actor ID that will execute it.
 
     Notes
     -----
     The partitioning process:
 
-    1. Counts tasks
-    2. Creates a list of actor IDs, cycling through actors to distribute
-       tasks evenly
-    3. Shuffles the actor assignments randomly
-    4. Assigns ChunkRef tasks to their designated actor (from ChunkRef.actorid)
-    5. Assigns other tasks to randomly shuffled actors
+    1. Counts tasks and builds a list of actor IDs by cycling through the
+       registered actors
+    2. Shuffles that list so the assignment order is random
+    3. Assigns chunk tasks to the actor named by ``ChunkRef.actorid`` and
+       rewrites the graph entry to the underlying chunk reference
+    4. Assigns all other tasks to the shuffled actor list
+
+    As a side effect, task graphs containing :class:`ChunkRef` values are
+    rewritten in place so the placeholders never reach the actors.
 
     This strategy provides load balancing but does not consider task
     dependencies or data locality.
@@ -103,23 +115,27 @@ def greedy_partitioning(dsk, scheduling_actors: dict) -> dict[str, int]:
 
     Returns
     -------
-    dict[str, int]
-        Dictionary mapping task keys to actor IDs. Each task is assigned
-        to one scheduling actor.
+    dict[GraphKey, ActorID]
+        Mapping from each task key to the actor ID that will execute it.
 
     Notes
     -----
     The partitioning process uses a greedy recursive algorithm:
 
-    1. ChunkRef tasks are assigned to their designated actor (from ChunkRef.actorid)
+    1. Chunk tasks are assigned to their designated actor (from
+       ``ChunkRef.actorid``) and the graph entry is rewritten to the chunk
+       reference
     2. For other tasks, the algorithm explores dependencies recursively
     3. Tasks are assigned to the actor that appears most frequently among
-       their dependencies (using Counter.most_common)
-    4. Leaf tasks (no dependencies) that are not ChunkRef are assigned to a random actor
+       their dependencies (using ``Counter.most_common``)
+    4. Leaf tasks (no dependencies) that are not chunk tasks are assigned to
+       a random actor
 
     This strategy aims to minimize cross-actor communication by co-locating
     dependent tasks on the same actor. It provides better data locality than
-    random partitioning but may not always produce optimal assignments.
+    random partitioning but may not always produce optimal assignments. The
+    ``partition`` dictionary uses ``-1`` as an "unassigned" sentinel during the
+    recursion.
 
     Examples
     --------
@@ -268,6 +284,19 @@ def partition_and_schedule_graph(
         Actor handles keyed by actor ID.
     graph_id : int
         Unique identifier used to correlate per-actor subgraphs.
+
+    Returns
+    -------
+    None
+        The method returns after submitting the non-empty subgraphs. The
+        remote ``schedule_graph`` calls are not awaited here.
+
+    Notes
+    -----
+    Cross-actor dependencies become :class:`ScheduledByOtherActor` markers, so
+    the owning actor fetches the value lazily. Dependency-free literals (for
+    example the result of ``da.fft.fftfreq``) have no owner and are copied
+    into each consumer's subgraph instead; chunk payloads are never copied.
     """
 
     partitioned_graphs: dict[ActorID, dict[GraphKey, GraphValue]] = {
@@ -308,52 +337,52 @@ def deisa_ray_get(full_dask_graph: dict, keys_needed: list, **kwargs):
 
     Parameters
     ----------
-    full_dask_graph : dict
-        The full Dask task graph dictionary. Keys are task identifiers,
-        values are tasks, ChunkRef objects, or other graph nodes.
+    full_dask_graph : Any
+        Dask collection to execute (normally a ``dask.array.Array`` or
+        ``dask.dataframe.DataFrame``). The implementation reads its ``.dask``
+        attribute, so the argument must expose one.
     keys_needed : list
-        List of keys to compute from the task graph. May contain nested
-        lists produced by non-aggregate operations.
+        Keys to compute from the task graph. The list may contain nested
+        lists produced by non-aggregate operations; it is flattened with
+        :func:`process_keys` before scheduling.
     **kwargs
         Additional keyword arguments. Supported options:
 
         * ``deisa_ray_partitioning_strategy`` (str, optional): Partitioning
-          strategy to use. Options are "random" or "greedy". Default is "greedy".
-        * ``deisa_ray_debug_logs`` (str or None, optional): Path to a file
-          for debug logging. If None, no logging is performed. Default is None.
-        * ``ray_persist`` (bool, optional): If True, returns Ray ObjectRefs
-          instead of computed values. Default is False.
+          strategy to use. Options are ``"random"`` or ``"greedy"``.
+          Default is ``"greedy"``.
+        * ``ray_persist`` (bool, optional): If ``True``, return Ray
+          ``ObjectRef`` objects instead of computed values. Default is
+          ``False``.
 
     Returns
     -------
     list or list[list]
-        If `ray_persist` is False, returns a list containing the computed
-        results. The structure matches the input `keys` structure (may be
-        nested if keys[0] is a list).
-        If `ray_persist` is True, returns a list of Ray ObjectRefs in the
-        same structure.
+        If ``ray_persist`` is ``False``, the computed results in the same
+        nested shape as ``keys_needed``. If ``ray_persist`` is ``True``, the
+        same structure holding Ray ``ObjectRef`` objects supplied by the
+        actors that own the requested keys.
 
     Raises
     ------
     AssertionError
-        If `keys` does not contain exactly one key, or if the head node
-        cannot be found, or if scheduling actors are not in the expected
-        format.
+        If the head actor's scheduling-actor map is not a dictionary.
 
     Notes
     -----
     The scheduler performs the following steps:
 
-    1. Retrieves the head node and scheduling actors
+    1. Retrieves the mapping of scheduling actors from the head node
     2. Partitions the graph using the selected strategy (random or greedy)
     3. Creates partitioned graphs for each actor, replacing cross-actor
-       dependencies with ScheduledByOtherActor placeholders
-    4. Schedules the partitioned graphs on their respective actors
-    5. Retrieves the result for the requested key from the appropriate actor
-    6. Optionally returns ObjectRefs or computed values
+       dependencies with :class:`ScheduledByOtherActor` placeholders
+    4. Submits the partitioned graphs to their respective actors
+    5. Retrieves each requested key from the actor that owns it
+    6. Returns references or materializes the values with one batched
+       ``ray.get``
 
-    The function supports debug logging to a file if `deisa_ray_debug_logs`
-    is provided. Log entries include timestamps and major scheduling steps.
+    Unlike a fully local Dask scheduler, a single call may request several
+    keys; there is no one-key restriction.
 
     Examples
     --------
@@ -402,7 +431,8 @@ def deisa_ray_get(full_dask_graph: dict, keys_needed: list, **kwargs):
         actor_handle = scheduling_actor_id_to_handle[actor_id]
         result_refs[key] = actor_handle.get_value.remote(graph_id, key)
 
-    # TODO: returns a list of refs to result
+    # With ray_persist=True the caller receives references; otherwise the
+    # values are materialized below with one batched ray.get.
     if kwargs.get("ray_persist"):
         # Used to return results in same shape as keys_needed
         return nested_get(keys_needed, result_refs)

@@ -1,3 +1,11 @@
+"""Data structures shared by the bridge, the actors, and the Dask scheduler.
+
+The module contains both the public callback types (:class:`Window`,
+:class:`DeisaArray`) and the internal bookkeeping used while chunks travel
+from simulation ranks to analytics: per-array metadata on a scheduling actor,
+per-graph scheduling state, and HDF5 helpers.
+"""
+
 import asyncio
 import math
 import pathlib
@@ -16,11 +24,15 @@ import ray.actor
 from deisa.ray import Timestep
 from deisa.ray._async_dict import AsyncDict
 
+# A Ray reference that points to another reference (a "ref of a ref"). The
+# extra indirection lets actors fetch each other's results without blocking.
 type DoubleRef = ray.ObjectRef
+# Scheduling actors are identified by their Ray node ID, which is a string.
 type ActorID = str
-# anything used in dask to represent a task key (usually it's a tuple)
+# Anything Dask uses to represent a task key (usually a tuple).
 type GraphKey = Any
-# GraphValue can be any of: ChunkRef, ScheduledByOtherActor, or anything used in Dask to represent a task value.
+# A graph value can be a ChunkRef, a ScheduledByOtherActor marker, a Dask
+# task, or any other value accepted by the Dask graph format.
 type GraphValue = Any
 RayActorHandle: TypeAlias = ray.actor.ActorHandle
 
@@ -34,15 +46,18 @@ class ArrayPerTimestep:
 
     Attributes
     ----------
-    chunks_ready_event : asyncio.Event
-        Triggered when all chunks for this timestep owned by the node actor
-        have arrived and been forwarded to the head actor.
+    chunks_ready_future : asyncio.Future
+        Completed once every chunk for this timestep owned by the node actor
+        has arrived and has been forwarded to the head actor. Bridges that
+        arrive first wait on this future so all callers return at the same
+        point.
     local_chunks : AsyncDict[int, ray.ObjectRef | bytes]
-        Mapping of ``bridge_id`` to the double ObjectRef for that chunk. Once
-        forwarded to the head actor the value is replaced with pickled bytes
-        to free memory.
+        Mapping of ``bridge_id`` to the Ray ``ObjectRef`` for that chunk. After
+        the chunks are forwarded to the head actor, each value is replaced by
+        the pickled reference so the actor no longer holds a live handle.
     dtype : np.dtype or None
-        Dtype shared by all chunks received for this array timestep.
+        Dtype shared by all chunks received for this array timestep. The first
+        chunk sets it; later chunks must match.
     """
 
     def __init__(self):
@@ -65,8 +80,10 @@ class PartialArray:
     Attributes
     ----------
     ready_event : asyncio.Event
-        Set once all local bridges have provided metadata for the array and
-        the head actor has been notified.
+        Reserved for signalling that all local bridges have provided metadata
+        for the array. It is initialized here but is not currently set or
+        awaited; readiness is enforced by the bridge barrier and
+        ``SchedulingActor.finalize_registration`` instead.
     chunks_contained_meta : set[tuple[int, tuple[int, ...], tuple[int, ...]]]
         Metadata tuples ``(bridge_id, chunk_position, chunk_size)`` for the
         chunks owned by this actor.
@@ -104,14 +121,16 @@ class ScheduledByOtherActor:
 
     Parameters
     ----------
-    actor_id : int
-        The ID of the scheduling actor that should schedule this task.
+    actor_id : ActorID
+        Identifier (a Ray node ID string) of the scheduling actor that owns
+        the task this marker stands for.
 
     Notes
     -----
     This is used to handle cross-actor task dependencies in distributed
     Dask computations where different parts of the task graph are handled
-    by different scheduling actors.
+    by different scheduling actors. :meth:`SchedulingActor.schedule_graph`
+    replaces each marker with a remote ``get_value`` call.
     """
 
     actor_id: ActorID
@@ -127,10 +146,12 @@ class GraphInfo:
     Attributes
     ----------
     scheduled_event : asyncio.Event
-        Event set once the graph has been submitted to Ray.
-    refs : dict[str, ray.ObjectRef]
+        Event set once the graph has been submitted to Ray and all result
+        references are known.
+    refs : dict[GraphKey, ray.ObjectRef]
         Mapping from task key to the *double* Ray ObjectRef returned by the
-        patched Dask-on-Ray scheduler.
+        patched Dask-on-Ray scheduler. Task keys are normally tuples, and
+        seeded ``initial_refs`` are stored here too.
     """
 
     def __init__(self):
@@ -154,8 +175,8 @@ class ChunkRef:
     ref : ray.ObjectRef
         Ray ObjectRef that eventually points to the chunk data. This is a
         ``ref`` of a ``ref`` produced by the patched Dask scheduler.
-    actorid : int
-        The ID of the scheduling actor that owns this chunk.
+    actorid : ActorID
+        Ray node ID (a string) of the scheduling actor that owns this chunk.
     array_name : str
         The real name of the array, without the timestep suffix.
     timestep : Timestep
@@ -185,9 +206,12 @@ class Window:
     Parameters
     ----------
     name : str
-        Name of the array passed to a registered analytics callback.
-    size : int, optional
+        Name of the array passed to a registered analytics callback. It must
+        match a key in the bridge's ``arrays_metadata`` and the name used in
+        ``Bridge.send``.
+    size : int or None, optional
         Number of latest timesteps to pass for this array. Defaults to 1.
+        ``None`` is treated like 1 when the callback arguments are built.
 
     Examples
     --------
@@ -253,6 +277,12 @@ class DeisaArray(da.Array):
             Optional Dask meta object.
         shape : tuple[int, ...] or None, optional
             Full array shape.
+
+        Notes
+        -----
+        Construction is performed by :meth:`__new__`; this initializer only
+        records the timestep. The remaining parameters are accepted so the
+        signature matches :class:`dask.array.Array`.
         """
         self.t = t
 
@@ -277,8 +307,9 @@ class DeisaArray(da.Array):
         Parameters
         ----------
         url : str or pathlib.Path
-            Directory, store, or path-like target passed to
-            :func:`dask.array.to_zarr`.
+            Local filesystem target. The path is expanded and resolved with
+            ``pathlib`` before it is passed to :func:`dask.array.to_zarr`, so
+            remote URLs are not supported by this convenience method.
         component : str or None, optional
             Component path inside the Zarr store.
         storage_options : dict or None, optional
@@ -295,12 +326,16 @@ class DeisaArray(da.Array):
         Returns
         -------
         Any
-            Return value from :func:`dask.array.to_zarr`.
+            Return value from :func:`dask.array.to_zarr`. With the default
+            arguments (``compute=True`` and ``return_stored=False``) Dask
+            normally returns ``None``; the stored collection is returned when
+            ``return_stored=True``.
 
         Notes
         -----
         This method persists the array first, resolves local path-like targets
-        to absolute paths, and then delegates to :func:`dask.array.to_zarr`.
+        to absolute paths with ``pathlib``, and then delegates to
+        :func:`dask.array.to_zarr`.
         """
 
         full_path = pathlib.Path(url).expanduser().resolve()
@@ -328,9 +363,10 @@ class DeisaArray(da.Array):
 
         Notes
         -----
-        This method creates files for each chunk, then links the
-        files using HDF5 VDS. The chunk file is named as
-        `.{filename}-{chunk_position}.h5`.
+        This method creates one file per chunk, then links those files with
+        HDF5 VDS. Chunk files are hidden and named
+        ``.{stem}-{dataset}-{chunk_position}{suffix}`` next to ``fname``.
+        See :func:`to_hdf5` for details.
         """
 
         to_hdf5(fname, {dataset: self})
@@ -378,7 +414,9 @@ def save_chunk(chunk: np.ndarray, fname: str, dataset: str, block_id: tuple[int,
     dataset : str
         Dataset name to create in the chunk file.
     block_id : tuple[int, ...] or None, optional
-        Chunk grid position used in the chunk filename.
+        Chunk grid position used in the chunk filename. The default ``None``
+        is only a signature placeholder; a real chunk position must be given
+        for the filename to be constructed.
 
     Returns
     -------
@@ -423,7 +461,10 @@ def create_vds(
     Returns
     -------
     None
-        Creates or updates ``fname`` with the virtual dataset.
+        Creates ``fname`` if needed and adds the virtual dataset. The file is
+        opened in append mode so several datasets can share one file; an
+        existing dataset with the same name is not replaced and raises the
+        usual ``h5py`` error.
     """
 
     import h5py
@@ -466,10 +507,12 @@ def to_hdf5(fname: str, sources: dict[str, DeisaArray]) -> None:
 
     Notes
     -----
-    This method creates files for each chunk, then links the
-    files using HDF5 VDS. The chunk file is named as
-    `.{filename}-{dataset}-{chunk_position}.h5`. This may cause
-    errors with datasets with special characters in the name.
+    This function creates one file per chunk, then links those files with
+    HDF5 VDS. Chunk files are hidden and named
+    ``.{stem}-{dataset}-{chunk_position}{suffix}`` next to ``fname`` (for
+    example ``.state-temperature-0-0.h5``). Dataset names containing path
+    separators or unusual characters may produce awkward or invalid chunk
+    filenames, so simple dataset names are recommended.
     """
 
     full_path = pathlib.Path(fname).expanduser().resolve()
@@ -504,6 +547,17 @@ def to_hdf5(fname: str, sources: dict[str, DeisaArray]) -> None:
 
 @dataclass
 class _CallbackConfig:
+    """Registration record for one analytics callback.
+
+    ``simulation_callback`` is called with one keyword argument per entry in
+    ``arrays_description``. ``exception_handler`` receives any exception the
+    callback raises, except ``TimeoutError`` and ``AssertionError`` which are
+    re-raised by the execution loop. ``when`` selects the trigger policy.
+
+    The remaining fields are per-timestep bookkeeping owned by
+    :meth:`deisa.ray.window_handler.Deisa._inspect_callbacks`.
+    """
+
     simulation_callback: Callable
     arrays_description: list[Window]
     exception_handler: Callable
@@ -534,34 +588,39 @@ class DaskArrayData:
     Attributes
     ----------
     name : str
-        Array name without timestep suffix.
+        Array name without the timestep suffix.
     fully_defined : asyncio.Event
-        Set when every chunk owner has been registered.
+        Set by the head actor once a complete array has been enqueued while
+        distributed scheduling is enabled. It is currently only used as a
+        readiness record and is not awaited anywhere.
     nb_chunks_per_dim : tuple[int, ...] or None
-        Number of chunks per dimension. Set when first chunk owner is
+        Number of chunks per dimension. Set when the first chunk owner is
         registered.
     nb_chunks : int or None
-        Total number of chunks in the array. Set when first chunk owner
+        Total number of chunks in the array. Set when the first chunk owner
         is registered.
     chunks_size : list[list[int | None]] or None
-        For each dimension, the size of chunks in that dimension. None
-        values indicate unknown chunk sizes.
+        For each dimension, the size of chunks in that dimension. ``None``
+        values indicate chunk sizes that have not been reported yet.
     dtype_by_timestep : dict[Timestep, np.dtype]
-        NumPy dtype for each timestep, set when chunk data arrives.
-    position_to_node_actorID : dict[tuple[int, ...], int]
-        Mapping from chunk position to the scheduling actor responsible
-        for that chunk.
+        NumPy dtype for each timestep, set when chunk data arrives and
+        consumed when the full array is built.
+    position_to_node_actorID : dict[tuple[int, ...], ActorID]
+        Mapping from chunk position to the scheduling actor responsible for
+        that chunk.
     position_to_bridgeID : dict[tuple, int]
         Mapping from chunk position to the producing bridge ID.
     nb_scheduling_actors : int or None
-        Number of unique scheduling actors owning chunks of this array.
-        Set when all chunk owners are known.
-    chunk_refs : dict[Timestep, list[ray.ObjectRef]]
-        For each timestep, the list of per-actor references that keep
-        chunk payloads alive in the object store.
-    pos_to_ref_by_timestep : defaultdict
-        For each timestep, the (position, ref) pairs provided by scheduling
-        actors. Used when distributed scheduling is disabled.
+        Number of unique scheduling actors owning chunks of this array. Set
+        once all chunk owners are known.
+    chunk_refs : dict[Timestep, list[ray.ObjectRef] | asyncio.Future]
+        Per-timestep bookkeeping. While a timestep is being created the entry
+        is a placeholder :class:`asyncio.Future`; it is then replaced by the
+        list of per-actor references that keep the chunk payloads alive in
+        the object store.
+    pos_to_ref_by_timestep : dict[Timestep, list[tuple[tuple, ray.ObjectRef]]]
+        For each timestep, the ``(chunk_position, double_ref)`` pairs reported
+        by the scheduling actors. Used when the full Dask array is built.
     """
 
     def __init__(self, name) -> None:
@@ -572,7 +631,6 @@ class DaskArrayData:
         ----------
         name : str
             Array name as registered with the head actor.
-
         """
         self.name = name
 
@@ -629,8 +687,8 @@ class DaskArrayData:
             The position of the chunk in the array decomposition.
         size : tuple[int, ...]
             The size of the chunk along each dimension.
-        node_actor_id : int
-            Scheduling actor that owns this chunk.
+        node_actor_id : ActorID
+            Scheduling actor (a Ray node ID string) that owns this chunk.
         bridge_id : int
             Bridge identifier that produced the chunk (used for lookups).
 
@@ -640,7 +698,8 @@ class DaskArrayData:
             If the chunk position is out of bounds, or if subsequent chunks
             have inconsistent dimensions or sizes compared to the first chunk.
         """
-        # TODO should be done just once
+        # Initialize the chunk grid from the first registered chunk. Later
+        # registrations must agree with it.
         if self.nb_chunks_per_dim is None:
             self.nb_chunks_per_dim = nb_chunks_per_dim
             self.nb_chunks = math.prod(nb_chunks_per_dim)
@@ -650,14 +709,14 @@ class DaskArrayData:
             assert self.nb_chunks_per_dim == nb_chunks_per_dim
             assert self.chunks_size is not None
 
-        # TODO this actually should be done each time
         self.position_to_node_actorID[position] = node_actor_id
         self.position_to_bridgeID[position] = bridge_id
         for i, pos in enumerate(position):
             if self.chunks_size[i][pos] is None:
-                # NOTE : Verify this
+                # First report for this chunk index; record its size.
                 self.chunks_size[i][pos] = size[i]
             else:
+                # Repeated registrations must describe the same chunk size.
                 assert self.chunks_size[i][pos] == size[i]
 
     def update_dtype(self, timestep: Timestep, dtype: np.dtype) -> None:
@@ -690,9 +749,10 @@ class DaskArrayData:
         Parameters
         ----------
         chunk_ref : ray.ObjectRef
-            Ray object reference to a chunk sent by a scheduling actor.
+            Reference returned by ``ray.put`` for the list of chunk
+            references sent by one scheduling actor.
         timestep : Timestep
-            The timestep this chunk belongs to.
+            The timestep the chunks belong to.
         pos_to_ref : dict[tuple, ray.ObjectRef]
             Mapping of chunk position to the (double) Ray ObjectRef provided
             by the scheduling actor for this timestep.
@@ -712,14 +772,12 @@ class DaskArrayData:
         self.chunk_refs[timestep].append(chunk_ref)
         self.pos_to_ref_by_timestep[timestep] += list(pos_to_ref.items())
 
-        # We don't know all the owners yet
-        # TODO this method is useless now because we no longer "send" this data at every timestep.
-        # before it was needed since the nb_chunks could in theory change and we were giving info about
-        # array as well. This is no longer the case. Can someone confirm?
+        # Registration of all chunk owners must finish before a timestep can
+        # be considered complete.
         if len(self.position_to_node_actorID) != self.nb_chunks:
             return False
 
-        # done once only and then never again - move it somewhere else?
+        # The number of owners is stable once all chunk metadata is known.
         if self.nb_scheduling_actors is None:
             self.nb_scheduling_actors = len(set(self.position_to_node_actorID.values()))
 
@@ -735,13 +793,18 @@ class DaskArrayData:
         ----------
         timestep : Timestep
             The timestep for which the full array should be returned.
+        distributing_scheduling_enabled : bool
+            When ``True``, build the graph from :class:`ChunkRef` placeholders
+            so the distributed scheduler can route tasks to the actors that
+            own the chunks. When ``False``, inline the chunk references
+            directly in the graph.
 
         Returns
         -------
-        da.Array
+        DeisaArray
             A Dask array representing the full decomposed array for the given
             timestep. The array is constructed from chunk references stored
-            in Ray's object store.
+            in Ray's object store and carries the timestep in ``.t``.
 
         Raises
         ------
@@ -752,9 +815,10 @@ class DaskArrayData:
         Notes
         -----
         When distributed scheduling is enabled the graph uses :class:`ChunkRef`
-        placeholders that keep data owner information. Otherwise the concrete
-        chunk payloads are inlined. Chunk reference lists are deleted after
-        embedding in the graph to avoid leaking memory.
+        placeholders that keep the data-owner information. Otherwise the
+        chunk references are inlined directly as graph values. Per-timestep
+        reference lists are deleted after being embedded in the graph, and
+        the dtype entry is popped, to avoid leaking bookkeeping state.
         """
         assert len(self.position_to_node_actorID) == self.nb_chunks
         assert self.nb_chunks is not None and self.nb_chunks_per_dim is not None
@@ -783,8 +847,9 @@ class DaskArrayData:
         else:
             graph = {(dask_name,) + position: ref for position, ref in self.pos_to_ref_by_timestep[timestep]}
 
-        # Needed for prepare iteration otherwise key lookup fails since iteration does not yet exist
-        # TODO ensure flow is as expected
+        # The references are now embedded in the graph, so drop the
+        # per-timestep bookkeeping to release memory and to keep a later
+        # rebuild from seeing stale entries.
         self.pos_to_ref_by_timestep.pop(timestep, None)
 
         dsk = HighLevelGraph.from_collections(dask_name, graph, dependencies=())

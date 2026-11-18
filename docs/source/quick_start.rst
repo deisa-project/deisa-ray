@@ -34,7 +34,7 @@ Analytics side
 
 - You instantiate a ``Deisa`` object which handles the coupling with the simulation bridges.
 - You define analytics callbacks that operate on arrays sent by the simulation.
-- Callback arguments are lists of ``DeisaArray`` objects (a Dask Array with a ``.t`` attribute). The MAX length of the list is the window "size" of arrays needed to perform the analytics. 
+- Callback arguments are lists of ``DeisaArray`` objects (a Dask Array with ``.t`` and the equivalent ``.timestep``). The MAX length of the list is the window "size" of arrays needed to perform the analytics.
 - The array name in ``Window`` must match the bridge metadata name, otherwise the callback will not run for that array.
 
 How to run
@@ -78,6 +78,18 @@ Simulation setup (Python)
 
     mpirun -hostfile <hostfile> -n <num-simulation-nodes> python simulation.py
 
+Scheduler selection
+^^^^^^^^^^^^^^^^^^^
+
+Analytics Dask graphs run on Ray by default. Setting
+``DEISA_DISTRIBUTED_SCHEDULING=1`` (also accepted: ``true``, ``yes``, ``on``)
+enables the experimental scheduler that partitions each graph across the
+per-node scheduling actors. Unset it, or set ``0``/``false``/``no``/``off``, to
+use the default Dask-on-Ray scheduler.
+
+Ray connection attempts prefer an explicit address from ``DEISA_RAY_ADDRESS``,
+then ``RAY_ADDRESS``, and fall back to ``"auto"``.
+
 Example snippets
 ----------------
 
@@ -98,7 +110,7 @@ The simulation creates one ``Bridge`` per participating rank and sends chunks.
     rank = comm.Get_rank()
 
 
-    # descriptio of arrays being shared
+    # description of the arrays being shared
     arrays_md = {
         # name of the array - must match the name used in the analytics callback!
         "temperature": {

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 
+# Legacy variable kept for older launchers; current deisa-ray does not read it.
 export DEISA_DASK_SCHEDULER_ADDRESS="tcp://localhost:8786"
 
 mpirun -np 1 ray start --node-ip-address=127.0.0.1 --head --port=6379 &

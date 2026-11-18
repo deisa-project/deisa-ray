@@ -1,3 +1,12 @@
+"""A minimal dictionary that lets Ray actors await the arrival of a key.
+
+The actors in this package run a single asyncio event loop and receive data
+from many callers. :class:`AsyncDict` keeps that coordination simple: writes
+notify an ``asyncio.Event`` and coroutines can await a key without busy
+waiting. It is not thread-safe and is only intended for use inside one actor
+event loop.
+"""
+
 import asyncio
 from typing import Generic, TypeVar
 
@@ -26,7 +35,9 @@ class AsyncDict(Generic[K, V]):
         Returns
         -------
         dict_keys
-            Dynamic view of the keys currently stored in the dictionary.
+            Live view of the keys currently stored in the dictionary. As with
+            a normal ``dict``, the view changes if the dictionary is modified
+            after it was obtained.
         """
         return self._data.keys()
 

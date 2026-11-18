@@ -1,3 +1,11 @@
+"""Runtime configuration flags read from environment variables.
+
+The only flag currently defined is ``DEISA_DISTRIBUTED_SCHEDULING``, which
+selects the distributed Dask scheduler implemented in
+:mod:`deisa.ray._scheduler`. The environment is read once when a
+:class:`~deisa.ray.window_handler.Deisa` instance is constructed.
+"""
+
 from __future__ import annotations
 
 import os

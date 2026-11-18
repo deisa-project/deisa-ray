@@ -1,3 +1,11 @@
+"""Analytics-side window handler and callback execution loop.
+
+:class:`Deisa` is the object analytics code instantiates. It registers one or
+more callbacks, connects lazily to Ray, keeps a sliding window per array, and
+runs callbacks as arrays arrive from the head actor. Feedback values published
+with :meth:`Deisa.set` are stored on the head actor for the simulation bridges.
+"""
+
 import logging
 import time
 from collections import defaultdict, deque
@@ -32,17 +40,25 @@ def _ray_start_impl(timeout: float = 200.0, retry_interval: float = 1.0) -> None
     """
     Default Ray startup procedure used by :class:`Deisa`.
 
-    Notes
-    -----
-    Initializes Ray only once with minimal logging. If Ray initialization
-    fails, retries until ``timeout`` is reached.
-
     Parameters
     ----------
-    timeout:
-        Maximum time in seconds to wait for Ray initialization.
-    retry_interval:
-        Time in seconds to wait between initialization attempts.
+    timeout : float, optional
+        Maximum time in seconds to wait for Ray initialization. Defaults to
+        ``200.0``.
+    retry_interval : float, optional
+        Maximum time in seconds to wait between initialization attempts.
+        Defaults to ``1.0``.
+
+    Raises
+    ------
+    TimeoutError
+        If Ray cannot be initialized before ``timeout`` elapses.
+
+    Notes
+    -----
+    Returns immediately when Ray is already initialized. Otherwise it calls
+    ``ray.init`` with the address from :func:`~deisa.ray.utils.get_ray_address`
+    (or ``"auto"``), minimal driver logging, and retries until the deadline.
     """
     if ray.is_initialized():
         return
@@ -105,8 +121,19 @@ class Deisa(IDeisa):
     """
     Entry point that orchestrates analytics callbacks on Ray.
 
-    Provides an API for registering sliding window callbacks and executing
-    them as arrays arrive from simulation ranks.
+    The handler is cheap to construct: Ray is not touched until a callback is
+    registered or :meth:`execute_callbacks` runs. Once connected, it creates
+    the global head actor, declares whether distributed scheduling is enabled,
+    and then serves arrays published by the simulation bridges.
+
+    Callback arrays are ``DeisaArray`` instances, which are Dask arrays tagged
+    with the timestep that produced them. Each callback receives one
+    ``list[DeisaArray]`` keyword argument per requested :class:`Window`, ordered
+    oldest to newest.
+
+    Feedback in the analytics-to-simulation direction is published with
+    :meth:`set` and read collectively with
+    :meth:`deisa.ray.bridge.Bridge.get`.
     """
 
     def __init__(
@@ -120,11 +147,25 @@ class Deisa(IDeisa):
 
         Parameters
         ----------
+        feedback_queue_size : int, optional
+            Maximum number of feedback entries retained per key on the head
+            actor. Defaults to ``1024``.
         ray_start : Callable[[], None], optional
-            Custom callable used to start Ray. Defaults to a built-in helper.
+            Custom callable used to start Ray. Passed as a keyword-only hook
+            and defaults to :func:`_ray_start_impl`.
         max_simulation_ahead : int, optional
             Number of timesteps the analytics may lag behind the simulation.
-            Defaults to 1.
+            Stored on the handler and forwarded to the head actor; the current
+            head actor records it but does not enforce a limit. Defaults to
+            ``1``.
+        *args, **kwargs : Any
+            Additional positional arguments are ignored. Unknown keyword
+            arguments raise :class:`TypeError`.
+
+        Notes
+        -----
+        The distributed-scheduling flag is read from the environment here, but
+        no Ray resources are created. See :mod:`deisa.ray.config`.
         """
         ray_start: Callable[[], None] | None = kwargs.pop("ray_start", None)
         max_simulation_ahead: int = kwargs.pop("max_simulation_ahead", 1)
@@ -212,12 +253,15 @@ class Deisa(IDeisa):
         ----------
         *callback_args : CallbackArgs
             Array descriptions the callback should receive.
-        exception_handler : Optional[Callable], optional
+        exception_handler : Callable, optional
             Handler invoked when the user callback raises. Defaults to
-            :func:`deisa.core.IDeisa.__default_exception_handler`.
+            ``IDeisa._IDeisa__default_exception_handler`` from
+            ``deisa.core``. ``TimeoutError`` and ``AssertionError`` are
+            re-raised by the execution loop instead of being handled.
         when : Literal["AND", "OR"], optional
-            Governs whether all arrays (``"AND"``) or any array (``"OR"``)
-            must be available before the callback runs. Defaults to ``"AND"``.
+            Governs whether all requested arrays (``"AND"``) or any newly
+            updated requested array (``"OR"``) may trigger the callback.
+            Defaults to ``"AND"``.
 
         Returns
         -------
@@ -262,24 +306,35 @@ class Deisa(IDeisa):
         Parameters
         ----------
         callback : Callable
-            Function to run for each iteration; receives arrays as kwargs
-            and ``timestep``.
+            Function to run for each analyzed timestep. It receives one
+            keyword argument per requested window; each value is a list of
+            ``DeisaArray`` objects ordered oldest to newest. The timestep is
+            available as ``array.t`` (or ``array.timestep``).
         *callback_args : CallbackArgs
-            Descriptions of arrays to stream to the callback (with optional
-            sliding windows).
-            Maximum iterations to execute. Default is a large sentinel.
-        exception_handler : Optional[Callable]
-            Exception handler to handle any exception thrown by simulation
-            (like division by zero). Defaults to printing the error and moving on.
+            Descriptions of the arrays to stream to the callback. Each entry
+            may be a :class:`~deisa.ray.types.Window` (with an optional
+            sliding-window size) or a plain array name, which is treated as
+            ``Window(name, size=1)``.
+        exception_handler : Callable, optional
+            Handler invoked when the callback raises. Defaults to the
+            ``deisa.core`` handler, which prints the exception and lets
+            analytics continue.
         when : Literal['AND', 'OR']
-            When callback have multiple arrays, govern when callback should be called.
-            `AND`: only call callback if ALL required arrays have been shared for a given timestep.
-            `OR`: call callback if ANY array has been shared for a given timestep.
+            Controls when a callback with several arrays runs. ``"AND"`` calls
+            it once per analyzed timestep, but only when every requested array
+            has new data. ``"OR"`` calls it once for each requested array that
+            has new data, provided every requested array has been seen at
+            least once; arrays without new data reuse their latest window.
 
         Returns
         -------
         Callable
             The original callback, allowing decorator-style usage.
+
+        Notes
+        -----
+        Registration connects to Ray if the handler is not connected yet, so
+        the head actor exists before the simulation starts sending data.
         """
         arrays_spec = []
         for callback_arg in callback_args:
@@ -327,11 +382,20 @@ class Deisa(IDeisa):
         """
         Execute the registered simulation callback loop.
 
+        Raises
+        ------
+        RuntimeError
+            If no callback has been registered, or if arrays arrive with a
+            timestep older than the timestep currently being analyzed.
+
         Notes
         -----
-        Supports a single registered callback at present. Manages array
-        retrieval from the head actor, windowed
-        array delivery, and garbage collection between iterations.
+        The loop marks analytics as ready, allocates one queue per requested
+        array, and pulls arrays from the head actor. It analyzes all callbacks
+        for timestep ``i`` when it first sees an array from a later timestep
+        (or the close sentinel), then keeps that later array for the next
+        round. Callbacks may be several; each is evaluated independently with
+        its own ``when`` policy.
         """
         # ensure connected to ray cluster
         self._ensure_connected()
@@ -341,8 +405,8 @@ class Deisa(IDeisa):
             ray.get(self.head.set_analytics_ready_for_execution.remote())
             # ray.get(self.head.wait_for_bridges_ready.remote())
 
-            # TODO: test
-            # raise error and kill analytics
+            # Analytics is meaningless without at least one callback, so fail
+            # before waiting for simulation data that nobody would consume.
             if not self.registered_callbacks:
                 raise RuntimeError("Please register at least one callback before calling execute_callbacks()")
 
@@ -364,24 +428,26 @@ class Deisa(IDeisa):
             end_reached = False
             while not end_reached:
                 # inner while loop stops once a bigger timestep has been pushed to queue
-                # WARNING: Big assumption is that it is impossible for any array in timestep i+1 to be placed
-                # BEFORE timestep i. This is violated in embarrassingly parallel workflows where each rank can go ahead
-                # independently. Without this assumption, it would be much more complex to determine a good moment to analyze
-                # which callbacks should be called - as such, memory handling and flow execution become difficult to
-                # guarantee.
+                # WARNING: this loop assumes no array from timestep i+1 can
+                # be placed before an array from timestep i. That assumption
+                # is violated by embarrassingly parallel workflows in which
+                # ranks advance independently; without it, deciding when to
+                # analyze a timestep (and managing memory) becomes much more
+                # complex.
                 current_timestep = arr_timestep
                 while True:
                     self._inspect_callbacks(current_timestep)
                     name, arr_timestep, array = ray.get(self.head.get_next_array.remote())
-                    # guarantee sequential flow of data.
-                    # TODO add test
+                    # The callback contract requires sequential flow; seeing an
+                    # older timestep means a bridge violated the send order.
                     if arr_timestep < current_timestep:
                         raise RuntimeError(
                             f"Logical flow of data was violated. Timestep {arr_timestep} sent after timestep {current_timestep}. Exiting..."
                         )
                     if name == "__deisa_last_iteration_array":
                         end_reached = True
-                        # TODO should it print or return?
+                        # Report the sentinel timestep so an interactive run
+                        # shows that the loop ended normally.
                         print(f"Simulation closed at timestep: {arr_timestep}", flush=True)
                         break
                     # simulation has produced a higher timestep -> process all arrays for current_timestep
@@ -407,6 +473,21 @@ class Deisa(IDeisa):
                         self.has_seen_array[name] = True
 
     def _inspect_callbacks(self, current_timestep: int) -> None:
+        """
+        Run every registered callback whose trigger condition holds.
+
+        Parameters
+        ----------
+        current_timestep : int
+            Timestep whose collected arrays are being analyzed.
+
+        Notes
+        -----
+        Per-callback state is reset whenever ``current_timestep`` advances, so
+        a callback can fire again for the new timestep. ``TimeoutError`` and
+        ``AssertionError`` propagate to the caller; every other exception is
+        passed to the callback's configured ``exception_handler``.
+        """
         # inspect what callbacks can be called
         for cb_cfg in self.registered_callbacks:
             # New timestep -> reset this callback's per-timestep bookkeeping so
@@ -424,9 +505,10 @@ class Deisa(IDeisa):
             callback_args: dict[str, list[DeisaArray]] = self._determine_callback_args(description_arrays_needed)
             try:
                 cb_cfg.simulation_callback(**callback_args)
-            # TODO need to discuss whats the best way to handle this.
-            # this is simulation_callback strictly, so maybe ALL errors
-            # should be caught.
+            # Only the analytics callback is protected here. TimeoutError and
+            # AssertionError signal a broken runtime contract rather than a
+            # user-code failure, so they propagate; other exceptions go to the
+            # callback's configured handler.
             except TimeoutError as e:
                 raise e
             except AssertionError as e:
@@ -467,10 +549,12 @@ class Deisa(IDeisa):
         - ``"AND"``: fires at most once per timestep, as soon as every requested
           array has new data. Afterwards ``fired_this_timestep`` suppresses any
           further calls until the timestep advances.
-        - ``"OR"``: fires once per requested array that has new data, once all
-          requested arrays have been seen at least once. A name is added to
-          ``consumed_names`` when it triggers a call so that unrelated arrays
-          arriving on the same timestep do not re-trigger the callback.
+        - ``"OR"``: fires once for each requested array that has new data,
+          but only after every requested array has been seen at least once.
+          Each triggering name is added to ``consumed_names`` so a later
+          inspection for the same timestep does not re-trigger the callback
+          for that array, while another array arriving for the same timestep
+          can still trigger it.
 
         Parameters
         ----------
@@ -514,12 +598,14 @@ class Deisa(IDeisa):
 
         Parameters
         ----------
-        key : Hashable
+        key : str
             Identifier for the shared value.
         value : Any
-            Value to store.
-        timestep : Hashable
-            Timestep associated with ``value``.
+            Value to store. It must be a small Python object; this channel is
+            not intended for distributed arrays.
+        timestep : int
+            Timestep associated with ``value``. For a given key, feedback
+            timesteps must be strictly increasing.
 
         Notes
         -----

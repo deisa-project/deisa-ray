@@ -1,3 +1,12 @@
+"""Per-node actors that collect chunks and (optionally) schedule Dask graphs.
+
+Each Ray node that runs simulation bridges hosts one detached
+:class:`SchedulingActor`. The actor receives chunk metadata and chunk payload
+references from the bridges on its node, reports the node's chunks to the
+global head actor, and -- when distributed scheduling is enabled -- executes
+Dask graph partitions assigned to it by :mod:`deisa.ray._scheduler`.
+"""
+
 import asyncio
 import pickle
 from collections.abc import Hashable
@@ -26,34 +35,44 @@ class NodeActorBase:
 
     Each node actor is associated with a specific node and is responsible for:
 
-    - Collecting chunks of arrays sent by simulation nodes (via :class:`Bridge`)
-    - Registering its owned chunks with the head node
-    - Providing a small key/value channel (``set``, ``get``, ``delete``) for
-      feedback between analytics and simulation.
+    - Collecting chunks of arrays sent by simulation nodes (via
+      :class:`~deisa.ray.bridge.Bridge`)
+    - Registering its owned chunks with the global head actor
+    - Waiting for analytics readiness before registration
 
-    The :class:`SchedulingActor` subclass adds graph-scheduling behaviour on
-    top of this base functionality.
+    Feedback is not stored here: it lives on the head actor. The
+    :class:`SchedulingActor` subclass adds graph-scheduling behaviour on top
+    of this base functionality.
 
     Parameters
     ----------
-    actor_id : int
-        Unique identifier for this node actor, typically derived from the node
-        ID.
+    actor_id : ActorID
+        Unique identifier for this node actor. In current use this is the Ray
+        node ID string, which keeps the actor (and its name) unique per node.
+    arrays_metadata : dict[str, dict], optional
+        Reserved for future use; it is accepted but currently ignored.
 
     Attributes
     ----------
-    actor_id : int
+    actor_id : ActorID
         The unique identifier for this node actor.
     actor_handle : RayActorHandle
-        Handle to this actor instance.
+        Handle to this actor instance, obtained from the Ray runtime.
     head : RayActorHandle
         Handle to the head node (:class:`~deisa.ray.head_node.HeadNodeActor`).
     partial_arrays : AsyncDict[str, PartialArray]
         Per-array containers that capture metadata and chunk references owned
         by this node actor.
-    feedback : dict
-        Dictionary for storing feedback values shared between analytics and
-        simulation.
+    should_persist : dict[Hashable, bool]
+        Reserved flag map; it is initialized but not currently used.
+    is_finalized : bool
+        Whether :meth:`finalize_registration` has already run.
+    finalization_lock : asyncio.Lock
+        Serializes concurrent finalization calls from bridges on this node.
+    local_nb_chunks : dict[str, int]
+        Number of chunks of each array owned by this physical node.
+    nb_chunks_per_dim : dict[str, tuple[int, ...]]
+        Global chunk-grid shape derived from the metadata of each array.
     """
 
     async def __init__(self, actor_id: int, arrays_metadata: dict[str, dict] = {}) -> None:
@@ -62,8 +81,9 @@ class NodeActorBase:
 
         Parameters
         ----------
-        actor_id : int
-            Unique identifier for this node actor (typically the node ID).
+        actor_id : ActorID
+            Unique identifier for this node actor. Current callers pass the
+            Ray node ID string.
         arrays_metadata : dict, optional
             Reserved for future use; currently unused. Default is ``{}``.
 
@@ -76,14 +96,13 @@ class NodeActorBase:
         self.actor_handle = ray.get_runtime_context().current_actor
 
         self.head = await get_ready_actor_with_retry(name="simulation_head", namespace="deisa_ray")
-        # TODO this function adds to self.scheduling_actors of the head node. But that attribute
-        # is only used in the method `list_scheduling_actors` of the head node. That method
-        # is only called by _scheduler.py and in `schedule_graph` of the scheduling actor.
-        # therefore it could be moved to the case of the distributed scheduler.
+        # Registering with the head is only needed by the distributed
+        # scheduler (which asks the head for the actor map), but doing it
+        # unconditionally keeps actor discovery uniform and idempotent.
         await self.head.register_scheduling_actor.remote(actor_id, self.actor_handle)
 
-        # Keeps track of array metadata AND ref per timestep.
-        # TODO: I think these two responsabilities could be separated.
+        # Per-array metadata and per-timestep chunk references are currently
+        # kept together in PartialArray; splitting them is a possible refactor.
         self.partial_arrays: AsyncDict[str, PartialArray] = AsyncDict()
 
         self.should_persist: dict[Hashable, bool] = {}
@@ -156,8 +175,9 @@ class NodeActorBase:
         else:
             self.nb_chunks_per_dim[array_name] = nb_chunks_per_dim
 
-    # it also should be blocking in the sense that all bridges should call it, but only the first one should trigger the registration with the head actor,
-    # and all other bridges in the meantime should wait for the registration to be done without proceeding further.
+    # Blocking for all bridges on this node: only the first caller performs
+    # registration with the head actor, while the others wait on the lock and
+    # then return immediately once ``is_finalized`` is set.
     async def finalize_registration(
         self,
     ) -> None:
@@ -225,7 +245,7 @@ class NodeActorBase:
         operational before returning its handle.
         """
 
-    # TODO: refactor from here
+    # ------------------------------------------------------------------ chunk ingestion
     async def add_chunk(
         self,
         bridge_id: int,
@@ -308,7 +328,8 @@ class NodeActorBase:
                 pos_to_ref[partial_array.bid_to_pos[bridge_id]] = ref
                 array_timestep.local_chunks[bridge_id] = pickle.dumps(ref)
 
-            # TODO rename
+            # The head call is named "chunks_ready" even though this actor is
+            # reporting its own chunks; it records them and detects completion.
             await self.head.chunks_ready.options(enable_task_events=False).remote(
                 array_name, timestep, pos_to_ref, self.actor_id, array_timestep.dtype
             )
@@ -324,16 +345,19 @@ class SchedulingActor(NodeActorBase):
     """
     Node actor with additional Dask graph scheduling behaviour.
 
-    This actor inherits all chunk-collection and feedback mechanisms from
+    This actor inherits all chunk-collection mechanisms from
     :class:`NodeActorBase` and adds graph scheduling capabilities used by the
-    custom Dask-on-Ray scheduler. When using a :class:`SchedulingActor`, the
-    custom scheduler distributes Dask task graphs across multiple actors.
-    When using a plain :class:`NodeActor`, standard Dask scheduling is used.
+    custom Dask-on-Ray scheduler. ``Bridge`` uses this class by default, so
+    distributed task graphs can be routed to the actors that own the chunks.
+    The plain :class:`NodeActor` variant performs no scheduling and exists as
+    a scheduling-free alternative for experiments that only need chunk
+    collection.
 
     Parameters
     ----------
-    actor_id : int
-        Unique identifier for this scheduling actor, typically the node ID.
+    actor_id : ActorID
+        Unique identifier for this scheduling actor. Current callers pass the
+        Ray node ID string.
     arrays_metadata : dict[str, dict], optional
         Currently unused but reserved for future extensions where the actor
         may need array-level metadata at construction time.
@@ -342,7 +366,7 @@ class SchedulingActor(NodeActorBase):
     ----------
     scheduling_actors : dict[ActorID, RayActorHandle]
         Mapping of actor IDs to scheduling actor handles, populated lazily
-        on first scheduling request.
+        on the first scheduling request.
     graph_infos : AsyncDict[int, GraphInfo]
         Dictionary mapping graph IDs to their :class:`GraphInfo` objects,
         which track graph scheduling state and results.
@@ -354,14 +378,15 @@ class SchedulingActor(NodeActorBase):
 
         Parameters
         ----------
-        actor_id : int
-            Unique identifier for this scheduling actor (node ID).
+        actor_id : ActorID
+            Unique identifier for this scheduling actor (the Ray node ID in
+            current use).
         arrays_metadata : dict, optional
             Reserved for future extensions requiring array metadata at
             construction time. Default is ``{}``.
         """
         # Delegate initialization to NodeActorBase, which sets up head node
-        # registration, arrays, and feedback mechanisms.
+        # registration and the per-array chunk containers.
         await super().__init__(actor_id=actor_id, arrays_metadata=arrays_metadata)
 
         # Scheduling-specific state (not needed for plain NodeActor)
@@ -404,16 +429,15 @@ class SchedulingActor(NodeActorBase):
         1. Retrieves the list of all scheduling actors (if not already cached)
         2. Creates a GraphInfo object to track this graph's state
         3. Optionally pre-populates GraphInfo with seeded references
-        4. Processes the task graph:
-           - Replaces ScheduledByOtherActor with remote calls to other actors
-           - Converts pickled chunk references back to ObjectRefs
-        5. Schedules the graph using remote_ray_dask_get
+        4. Replaces each ScheduledByOtherActor marker with a remote
+           ``get_value`` call to the actor that owns the task
+        5. Schedules the graph with ``ray_dask_get`` using ``ray_persist=True``
         6. Stores the resulting *double* ObjectRefs in GraphInfo
-        7. Sets the scheduled_event to signal completion for dependents
+        7. Sets ``scheduled_event`` so dependent actors can read the results
 
         The method handles cross-actor dependencies by delegating tasks to
-        the appropriate scheduling actors. Chunk references are retrieved
-        asynchronously from the local chunks storage.
+        the appropriate scheduling actors. Chunk references are resolved
+        lazily by those actors and are never fetched inside this method.
         """
         # TODO: I tried moving this in init above, but tests fail, not sure why
         # Find the scheduling actors (lazy initialization)
@@ -432,19 +456,17 @@ class SchedulingActor(NodeActorBase):
         # we need to get result of all these keys to resolve task graph
         keys_needed = list(graph.keys())
 
-        # NOTE: How does the line below finish?
-        # Since remote_ray_dask_get returns refs, this function immediately returns and we can proceed with populating the info
-        # graph and setting the event. Once the event is set, the get_value rpcs, can resolve (later).
-
-        # NOTE: remote_ray_dask_get.remote() -> ref, we do `await ref` which returns the result
-        # of the function, which is a tuple of doubleRef to results (per key). The reason its a double ref
-        # is that patched_dask_task_wrapper calls itself remotely. So:
-        # patched_dask_task_wrapper(doubleRef) returns patched_dask_task_wrapper.remote(singleRef)
-        # but the second time its called as a remote function, it returns a value.
-        # so, the function returns a ref -> result. But, since we set ray_persist, we get a ref to the output of the function.        # function. Therefore, we get a ref -> ref -> result.
-        # Incindentally, this is why, removing ray_persist = True from remote_ray_dask_get makes everything fail (because we then
-        # get a tuple of single refs instead of double). We need double refs to keep the entire graph consistent.
-        # doubleRefs_of_results: tuple[DoubleRef] = await remote_ray_dask_get.remote(graph, keys_needed)
+        # ``ray_dask_get(..., ray_persist=True)`` returns immediately with one
+        # *double* reference per requested key, so the graph can be recorded
+        # and the scheduled event set before the values are materialized.
+        # ``get_value`` later awaits one level of each ref, which is what lets
+        # two actors depend on each other without a blocking ``ray.get`` and
+        # therefore without a cluster deadlock.
+        #
+        # The double-reference shape comes from the patched Dask task wrapper
+        # calling itself remotely: for a task key the first call returns a ref
+        # to the second call's result. Removing ``ray_persist=True`` would
+        # yield single refs and break this invariant.
         refs_to_results: list[ray.ObjectRef] = ray_dask_get(graph, keys_needed, ray_persist=True)
 
         # store the refs in a dictionary so other actors can retrieve them
@@ -466,11 +488,11 @@ class SchedulingActor(NodeActorBase):
 
         Notes
         -----
-        The provided ``graph`` is mutated in place.
-        - ``ScheduledByOtherActor`` entries are rewritten to remote calls
-          to the owning scheduling actor.
-        - When a stored ref is still in-memory, it is pickled to ensure
-          ownership transfer and memory release after scheduling.
+        The provided ``graph`` is mutated in place. Each
+        ``ScheduledByOtherActor`` marker is rewritten to a remote
+        ``get_value(graph_id, key)`` call on the owning scheduling actor.
+        Other graph values are left untouched; chunk payloads are resolved
+        lazily by that remote call rather than copied here.
         """
         for key, val in graph.items():
             # Adapt external keys
@@ -497,22 +519,31 @@ class SchedulingActor(NodeActorBase):
         ----------
         graph_id : int
             The identifier of the graph containing the key.
-        key : str
-            The task key to retrieve from the graph.
+        key : GraphKey
+            The task key to retrieve from the graph. Task keys are normally
+            tuples.
 
         Returns
         -------
         ray.ObjectRef
-            Ray object reference to the result of the task with the given key.
+            A single-level Ray reference that the caller's remote task can
+            await. For a normal task key this is the inner reference of the
+            stored double reference. For a literal/alias key (a plain value
+            rather than a task) a fresh reference wrapping the value is
+            returned, because there is no double reference to unwrap.
 
         Notes
         -----
         This method is called by other scheduling actors when they need to
-        retrieve values from graphs scheduled by this actor. It waits for
-        the graph to be fully scheduled (via scheduled_event) before returning
-        the ObjectRef. Only one level of the double reference is unwrapped to
-        avoid blocking other actors, keeping cross-actor dependencies
-        non-blocking in distributed Dask computations.
+        retrieve values from graphs scheduled by this actor. It waits until
+        the graph entry exists and ``scheduled_event`` is set, then unwraps
+        exactly one level of the reference. That single unwrap is what keeps
+        cross-actor dependencies non-blocking: the caller awaits the
+        reference in its own task instead of calling ``ray.get`` while
+        holding a dependency on another actor.
+
+        The 10-second timeout around the await surfaces a deadlocked or
+        missing producer as an error instead of hanging the actor forever.
         """
         graph_info = await self.graph_infos.wait_for_key(graph_id)
         await graph_info.scheduled_event.wait()
@@ -529,15 +560,16 @@ class SchedulingActor(NodeActorBase):
             return ray.put(ref)
 
         async with asyncio.timeout(10.0):
-            # For tomorrow: I understood this - the await is similar to a ray.get() so it unpacks the ref once.
-            # therefore, at the end all the refs are refs of refs (same leve). Then the patches dask task wrapper
-            # is called and works the same way for all tasks (calls itself).
-            # Because of this, I also think I understand why we need a ref of ref: if you work directly with a ref of
-            # data, then Actor1 could need a key from Actor2, and Actor2 a key from Actor1. Both call ray.get(refOwnedByOtherActor)
-            # and the cluster deadlocks. To fix this, I need to make it non-blocking. How can I do this? By making it a remote call.
-            # However, to make the entire graph "coherent", I need to make leaf nodes refs of refs as well. Then it all becomes
-            # cohesive.
-            # I am missing why we need the pickling and how memory is released.
+            # Awaiting a Ray reference inside an actor is the non-blocking way
+            # to unpack one level: it yields control to the actor's event loop
+            # instead of calling ray.get. This matters when Actor1 needs a key
+            # from Actor2 while Actor2 needs a key from Actor1; blocking gets
+            # would deadlock the cluster, whereas awaiting lets both progress.
+            #
+            # All task refs stay at the same ref-of-ref depth so the patched
+            # Dask task wrapper can treat every task uniformly. The chunk
+            # references themselves were pickled when they were forwarded to
+            # the head actor, which releases this actor's live handles.
             return await ref
 
 
@@ -555,11 +587,11 @@ class NodeActor(NodeActorBase):
 
         Parameters
         ----------
-        actor_id : int
-            Unique identifier for the node actor.
+        actor_id : ActorID
+            Unique identifier for the node actor (the Ray node ID in current
+            use).
         arrays_metadata : dict, optional
             Reserved for future metadata consumption. Default is ``{}``.
         """
         # Initialise the shared base part
         await NodeActorBase.__init__(self, actor_id=actor_id, arrays_metadata=arrays_metadata)
-        # Optionally: NodeActor-specific init here

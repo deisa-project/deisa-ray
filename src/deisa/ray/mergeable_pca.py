@@ -136,10 +136,10 @@ Repository constraints honoured here
   wrapped across lines rather than left on one line.
 - Zero new runtime dependencies: ``numpy.linalg.svd`` only. scipy and scikit-learn are absent from this repo and are
   not needed -- every SVD here is small by construction.
-- Python >= 3.10, with ``from __future__ import annotations``.
+- Python >= 3.12, matching ``pyproject.toml``, with ``from __future__ import annotations``.
 - Minimal diff: this module is purely additive and refactors nothing else.
-- All three functions are module level (no lambda, no closure) so they pickle, which is required for the future
-  bridge ``branch_func`` target and for use through ``dask.delayed``.
+- The leaf and merge primitives are module level (no lambda, no closure) so they pickle. That matters for the
+  bridge ``branch_func`` target, which is deserialized in another process, and for use through ``dask.delayed``.
 """
 
 from __future__ import annotations
@@ -199,6 +199,8 @@ def local_pca(block: np.ndarray, rank: int | None = None) -> PCASummary:
 
     - ``:param block:`` 2-D ``(n_samples, n_features)`` block of one rank's data.
     - ``:param rank:`` Maximum retained rank, or ``None`` for the full local rank ``min(n_samples, n_features)``.
+    - Raises ``ValueError`` if ``block`` is not 2-D, has zero rows, or ``rank`` is not ``None`` or a positive
+      integer.
     """
     X = np.asarray(block, dtype=np.float64)
     if X.ndim != 2:
@@ -250,6 +252,8 @@ def merge_pca(a: PCASummary, b: PCASummary) -> PCASummary:
 
     - ``:param a:`` Summary of the first (disjoint) sample set.
     - ``:param b:`` Summary of the second (disjoint) sample set.
+    - Raises ``ValueError`` if either summary has ``n_samples < 1`` or if the two summaries describe different
+      feature dimensions.
     """
     n_a = int(a.n_samples)
     n_b = int(b.n_samples)
@@ -294,6 +298,7 @@ def merge_tree(summaries: Sequence[PCASummary]) -> PCASummary:
     singular values up to roundoff, so the balanced shape is a cost decision, not a correctness one.
 
     - ``:param summaries:`` Sequence of at least one summary, over disjoint sample sets with one feature dimension.
+    - Raises ``ValueError`` if the sequence is empty.
     """
     level = list(summaries)
     if not level:
@@ -398,10 +403,11 @@ def local_pca_from_chunk(
     structure to read, so the default here is the caller's ``feature_axes`` or the last-axis fallback, exactly as the
     estimator resolves a materialized array.
 
-    A 2-D chunk takes the identical path :func:`local_pca` takes, because the policy leaves it untouched. A chunk
-    whose feature dimension is SPLIT across ranks is refused rather than summarized: every per-bridge summary must
-    span the same ``d`` for the merge to stack them, and a summary over half the features describes a different
-    problem, not a smaller one.
+    A 2-D chunk takes the identical path :func:`local_pca` takes, because the policy leaves it untouched. Every
+    per-bridge summary must span the same ``d`` for the merge to stack them: this function cannot detect that the
+    feature dimension was split across ranks (a numpy chunk carries no chunk structure), so a summary over only
+    part of the features is rejected later by :func:`merge_pca` as a feature-dimension mismatch rather than being
+    silently combined.
 
     - ``:param chunk:`` This bridge's numpy chunk, of any dimensionality.
     - ``:param rank:`` Maximum retained rank, or ``None`` for the full local rank ``min(n_samples, n_features)``.
@@ -701,8 +707,9 @@ class MergeablePCA:
 
     Both ``feature_axes`` and ``sample_axes`` accept names or positions, and when BOTH are given they must partition
     the axes exactly. An axis in neither set, in both, or named twice is refused with a message naming it. A 2-D array
-    needs none of this -- its last axis is the feature axis -- so existing 2-D call sites are unaffected, and for 2-D
-    input ``axis_names`` is accepted and used only in messages.
+    needs none of this -- its last axis is the feature axis -- so existing 2-D call sites are unaffected. For 2-D
+    input without explicit ``feature_axes``/``sample_axes``, ``axis_names`` is accepted and used only in messages;
+    passing an explicit axis specification still resolves names through it.
 
     The array is transposed so the feature axes come last, then reshaped to ``(n_samples, n_features)``. That reshape
     is the ONLY flattening performed, it is value-preserving, and it is explicit in the reported shapes: for an array
@@ -1012,8 +1019,9 @@ class MergeablePCA:
         This is the in-situ placement: the local PCA ran inside the MPI bridge process, where the simulation data
         already lives, so only a compact summary crossed the process/network boundary and the merge tree ran over
         those summaries on the analytics side. The merge algebra is the classical one documented in this module
-        (Chan-Golub-LeVeque 1979 for the mean correction; Qin & Yan, arXiv:1601.07010, and Kjolstad/Demmel et al.,
-        arXiv:1710.02812, for the tree); what is claimed as ours is only WHERE the leaves are evaluated.
+        (Chan-Golub-LeVeque 1979 for the mean correction; Iwen & Ong, arXiv:1601.07010, and Vasudevan &
+        Ramakrishna, arXiv:1710.02812, for the merge-and-truncate tree); what is claimed as ours is only WHERE the
+        leaves are evaluated.
 
         The leaf primitive is literally :func:`local_pca` -- the same function the standalone estimator calls -- so
         "bridge-side == standalone" is a single-implementation property rather than a claim.
@@ -1062,7 +1070,7 @@ class MergeablePCA:
     def fit_transform(self, X, y=None):
         """Fit, then project ``X`` onto the components. Returns the projection, not the estimator.
 
-        - ``:param X:`` 2-D ``(n_samples, n_features)`` array, dask or numpy.
+        - ``:param X:`` Array accepted by :meth:`fit` (2-D, or more dimensions under the axis policy), dask or numpy.
         - ``:param y:`` Accepted and ignored, for scikit-learn parity.
         """
         return self.fit(X, y=y).transform(X)
@@ -1074,11 +1082,11 @@ class MergeablePCA:
         ``.compute()`` runs it. Calling ``compute()`` in here instead would return a plain value with no graph, which
         is the bug this split exists to prevent.
 
-        The tree is built level by level from :func:`dask.delayed.merge_pca`, one leaf task per block, so the merges
-        actually run in parallel. Passing the whole leaf list to a single ``delayed(merge_tree)`` would be shorter but
-        would collapse the reduction into ONE sequential task on one worker, which is not the tree shape and forfeits
-        the parallelism; the shape built here is the same pairwise fold, odd level carried up unchanged, that
-        :func:`merge_tree` implements.
+        The tree is built level by level from :func:`dask.delayed.merge_pca`, with one leaf task per block (or per
+        ``batch_size`` row slice when it is set), so the merges actually run in parallel. Passing the whole leaf
+        list to a single ``delayed(merge_tree)`` would be shorter but would collapse the reduction into ONE
+        sequential task on one worker, which is not the tree shape and forfeits the parallelism; the shape built
+        here is the same pairwise fold, odd level carried up unchanged, that :func:`merge_tree` implements.
 
         - ``:param X:`` Array of any dimensionality. It is flattened by :meth:`_as_2d` first, so the graph below is
           always over ``(n_samples, n_features)`` leaves.
@@ -1102,7 +1110,8 @@ class MergeablePCA:
         This is exactly ``self._fit_dask_delayed(X).compute()``; the method exists so ``fit`` reads as one call and so a
         caller can override the computation (e.g. with a different scheduler or a distributed client).
 
-        - ``:param X:`` 2-D ``(n_samples, n_features)`` dask array whose features are in one chunk.
+        - ``:param X:`` Dask array accepted by :meth:`fit`, of any dimensionality. It is flattened inside
+          :meth:`_fit_dask_delayed`, not here.
         """
         return self._fit_dask_delayed(X).compute()
 
@@ -1217,8 +1226,8 @@ class MergeablePCA:
 
         One leaf per Dask block by default, taken from ``X.to_delayed().ravel()`` so that each leaf is a
         :class:`~dask.delayed.Delayed` and the whole reduction stays a plain delayed graph. With ``batch_size`` set,
-        each row chunk is further split into row slices of at most that many rows. Empty leaves are dropped, since a
-        0-row block has no PCA.
+        each row chunk is further split into row slices of at most that many rows. Zero-row blocks are not dropped
+        here; :func:`local_pca` refuses them, so an array chunked with empty blocks must be rechunked before fitting.
 
         - ``:param X:`` 2-D ``(n_samples, n_features)`` dask array whose features are in one chunk.
         """
@@ -1327,7 +1336,7 @@ class MergeablePCA:
 
         Exact on the retained subspace only; the discarded directions cannot be recovered.
 
-        - ``:param Z:`` 2-D ``(n_samples, n_components_)` array, dask or numpy.
+        - ``:param Z:`` 2-D ``(n_samples, n_components_)`` array, dask or numpy.
         """
         self._check_fitted("inverse_transform")
         array = Z if isinstance(Z, da.Array) else da.asarray(Z)

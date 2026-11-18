@@ -1,3 +1,9 @@
+"""Minimal 4-rank MPI simulation that streams a 64 x 64 field through a Bridge.
+
+Each rank owns one 32 x 32 chunk of the global grid, sends one chunk per
+timestep, and finally calls ``bridge.close`` so the analytics loop can stop.
+"""
+
 import numpy as np
 from mpi4py import MPI
 

@@ -1,7 +1,16 @@
+"""Public API of the Ray backend for DEISA.
+
+The package exports the simulation-side :class:`Bridge`, the analytics-side
+:class:`Deisa` window handler, and the mergeable PCA primitives. The modules
+behind these names are implementation details; import them from ``deisa.ray``
+when possible.
+"""
+
 from collections.abc import Hashable
 
-# The type used to represent an iteration.
-# A Dask array is identified by its name and a timestep.
+# The type used to represent a simulation timestep. A distributed array is
+# identified by its name together with its timestep, so timesteps only need to
+# be hashable (integers are used throughout the package).
 Timestep = Hashable
 
 from .bridge import Bridge  # noqa: E402

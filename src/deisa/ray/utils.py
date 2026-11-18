@@ -1,3 +1,9 @@
+"""Helpers shared by the bridge, the actors, and the schedulers.
+
+These functions centralize Ray connection lookup, actor placement options, and
+the small amount of debug logging used by the package.
+"""
+
 import os
 import random
 import time
@@ -19,9 +25,17 @@ def get_ray_address() -> str | None:
     """
     Return the explicit Ray address for the current process when available.
 
+    The address is read from ``DEISA_RAY_ADDRESS`` first, then from Ray's own
+    ``RAY_ADDRESS``. If neither is set, the GCS address of an already
+    initialized Ray runtime is returned, and ``None`` is returned when Ray has
+    not been initialized.
+
+    Notes
+    -----
     Ray's local autodiscovery is process-global and can see clusters started by
-    other pytest-xdist workers. Prefer explicit addresses so state API calls and
-    lazy ray.init() connect to the cluster this process is already using.
+    other pytest-xdist workers. Preferring explicit addresses ensures that
+    lazy ``ray.init()`` calls connect to the cluster this process is already
+    using.
     """
     address = os.environ.get("DEISA_RAY_ADDRESS") or os.environ.get("RAY_ADDRESS")
     if address:
@@ -100,11 +114,12 @@ async def get_ready_actor_with_retry(name, namespace, deadline_s=180):
 
     Notes
     -----
-    The function uses exponential backoff with jitter for retries. The delay
-    starts at 0.2 seconds and increases by a factor of 1.5 up to a maximum
-    of 5.0 seconds. A small random jitter (0-0.1 seconds) is added to avoid
-    thundering herd problems. The function more or less corresponds to 3 retries
-    since each try times out after 60 seconds by default.
+    The function uses exponential backoff with jitter for retries. The base
+    delay starts at 0.2 seconds and grows by a factor of 1.5 up to a maximum
+    of 5.0 seconds, and a random jitter of 0 to 0.1 seconds is added to avoid
+    thundering-herd effects. The loop stops as soon as either the actor is
+    ready or ``deadline_s`` seconds have elapsed. Note that the wait between
+    attempts uses the blocking ``time.sleep`` rather than ``asyncio.sleep``.
     """
     start, delay = time.time(), 0.2
     while True:

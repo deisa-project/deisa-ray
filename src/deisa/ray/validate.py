@@ -1,3 +1,11 @@
+"""Validation and normalization of the ``arrays_metadata`` argument.
+
+The bridge and the scheduling actor accept a small, user-supplied description
+of every distributed array. This module checks that description before it is
+used to derive chunk grids, so mistakes are reported at registration time
+rather than as obscure errors while building a Dask graph.
+"""
+
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -22,12 +30,16 @@ def _normalize_int_sequence(value: Any, *, field_name: str, array_name: str) -> 
     Returns
     -------
     tuple[int, ...]
-        Normalized tuple of Python integers.
+        Tuple containing the elements of ``value``. A 1-D NumPy array is
+        converted with ``tolist()`` (so its elements become Python scalars);
+        tuples and lists are copied as-is and their element types are not
+        checked or coerced.
 
     Raises
     ------
     TypeError
-        If ``value`` is not a tuple-like sequence of integers.
+        If ``value`` is a NumPy array that is not 1-D, or is not one of
+        ``tuple``, ``list``, or ``numpy.ndarray``.
     """
     if isinstance(value, np.ndarray):
         if value.ndim != 1:
@@ -61,12 +73,21 @@ def _validate_single_array_metadata(
         - ``chunk_position``: sequence of ints of same length as
           ``chunk_shape``
 
+    Returns
+    -------
+    dict[str, Any]
+        Shallow copy of ``meta`` whose shape and position fields are
+        normalized to tuples.
+
     Raises
     ------
     TypeError
-        If any field has an invalid type.
+        If a field has an invalid type, a shape is not positive, or a chunk
+        position falls outside the chunk grid.
     ValueError
-        If shapes/positions have inconsistent lengths.
+        If ``global_shape`` and ``chunk_shape`` have different lengths, a
+        global dimension is not evenly divisible by its chunk dimension, or
+        ``chunk_position`` and ``chunk_shape`` have different lengths.
     """
     normalized_meta = dict(meta)
 
@@ -131,9 +152,11 @@ def _validate_arrays_meta(
     Raises
     ------
     TypeError
-        If the top-level mapping, keys or values have incorrect types.
+        If the top-level mapping, keys, or values have incorrect types, or if
+        a field fails the per-array type checks.
     ValueError
-        If required keys are missing for any array.
+        If required keys are missing, unknown keys are present, or the shape
+        and position fields of an array are inconsistent.
     """
     if not isinstance(arrays_metadata, Mapping):
         raise TypeError(f"arrays_metadata must be a mapping from str to dict, got {type(arrays_metadata).__name__}")

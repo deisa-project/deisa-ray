@@ -12,7 +12,9 @@ field to Ray, and runs an in situ analytics callback that plots it.
   every timestep it prints the sum of the field and writes a `heat-<t>.png`
   image to the current directory.
 - `launch.sh` starts a single-node Ray cluster (one head + one worker) on
-  `127.0.0.1`, launches the analytics process, then runs the 4-rank simulation.
+  `127.0.0.1`, enables distributed scheduling with
+  `DEISA_DISTRIBUTED_SCHEDULING=1`, launches the analytics process, then runs
+  the 4-rank simulation.
 
 ## Requirements
 
@@ -63,6 +65,10 @@ mpirun -np 4 python3 simulation.py
 # 4. Shut the cluster down when done.
 ray stop
 ```
+
+Set `DEISA_DISTRIBUTED_SCHEDULING=1` in the analytics process environment to
+use the distributed scheduler; leave it unset to use the default Dask-on-Ray
+scheduler. The manual commands above use the default.
 
 The simulation asserts that it is launched with exactly 4 ranks. To use a
 different decomposition, update `mpi_parallelism` in `simulation.py` and launch
