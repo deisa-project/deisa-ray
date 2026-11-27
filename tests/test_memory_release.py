@@ -1,4 +1,5 @@
 # TODO fix this with incoming PR on memory handling!
+import gc
 import os
 import shutil
 import tempfile
@@ -6,17 +7,26 @@ import threading
 import time
 from pathlib import Path
 
+import dask
 import numpy as np
 import pytest
 import ray
 from ray.cluster_utils import Cluster
 
+from deisa.ray._scheduler import deisa_ray_get
+from deisa.ray.head_node import HeadNodeActor
+from deisa.ray.scheduling_actor import SchedulingActor
 from deisa.ray.types import DeisaArray
+from deisa.ray.utils import get_head_actor_options
 from tests.utils import pick_free_port, wait_for_head_node
 
 NB_ITERATIONS = 240  # Should be enough to saturate the memory in case the chunks are not released
 OBJECT_STORE_MEMORY = 80 * 1024 * 1024
 SPILL_MONITOR_INTERVAL_S = 0.01
+
+# Enough large results to exceed OBJECT_STORE_MEMORY several times over.
+NB_SCHEDULED_GRAPHS = 8
+RESULT_BYTES = 16 * 1024 * 1024
 
 
 def _spilled_bytes(spilling_path: Path) -> int:
@@ -156,3 +166,53 @@ def test_memory_release(enable_distributed_scheduling, ray_spilling_cluster: str
         ray.get([head_ref, worker])
 
     assert spill_monitor.max_spilled_bytes == 0
+
+
+def test_distributed_scheduling_releases_scheduled_graph_refs(ray_spilling_cluster: str) -> None:
+    """
+    The custom distributed scheduler must not pin every graph it schedules.
+
+    ``SchedulingActor.schedule_graph`` stores the refs returned by
+    ``ray_dask_get(..., ray_persist=True)`` in ``self.graph_infos[graph_id].refs``
+    so cross-actor ``get_value`` calls can resolve. Once the scheduler has
+    resolved the requested results, those refs must be dropped; otherwise every
+    task result stays alive in Ray's object store for the lifetime of the
+    detached actor, and repeated analytics computes spill or OOM.
+
+    This test runs real graphs through ``deisa_ray_get`` (the scheduler selected
+    by ``DEISA_DISTRIBUTED_SCHEDULING=1``), drops all driver-side references,
+    and checks that the small object store never had to spill.
+    """
+    head = HeadNodeActor.options(**get_head_actor_options()).remote()
+    ray.get(head.ready.remote())
+
+    scheduling_actor = SchedulingActor.options(
+        name="memory-release-scheduling-actor",
+        namespace="deisa_ray",
+        num_cpus=0,
+        max_concurrency=1_000_000_000,
+    ).remote("memory-release-scheduling-actor")
+    ray.get(scheduling_actor.ready.remote())
+
+    nb_elements = RESULT_BYTES // np.dtype(np.float64).itemsize
+
+    with SpillMonitor(ray_spilling_cluster) as spill_monitor:
+        for _ in range(NB_SCHEDULED_GRAPHS):
+            # Keep a large intermediate result alive in the scheduling actor's
+            # graph while computing a small final value.
+            big = dask.delayed(np.ones, pure=False)(nb_elements, dtype=np.float64)
+            result = dask.compute(big.sum(), scheduler=deisa_ray_get)[0]
+            assert result == nb_elements
+
+            # Drop everything the driver holds. Without clear_graph, only the
+            # scheduling actor's GraphInfo still keeps the intermediate alive.
+            del big, result
+            gc.collect()
+
+        time.sleep(SPILL_MONITOR_INTERVAL_S)
+
+    assert spill_monitor.max_spilled_bytes == 0, (
+        f"Ray spilled {spill_monitor.max_spilled_bytes} bytes while scheduling "
+        f"{NB_SCHEDULED_GRAPHS} independent {RESULT_BYTES}-byte results. "
+        "SchedulingActor.graph_infos is retaining refs to completed graphs."
+    )

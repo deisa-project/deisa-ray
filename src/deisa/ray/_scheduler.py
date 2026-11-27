@@ -270,7 +270,7 @@ def partition_and_schedule_graph(
     graph_key_to_actor_id_map: dict[GraphKey, ActorID],
     scheduling_actor_id_to_handle: dict[ActorID, RayActorHandle],
     graph_id: int,
-):
+) -> list[ActorID]:
     """
     Split a full Dask graph into per-actor subgraphs and submit them.
 
@@ -287,9 +287,8 @@ def partition_and_schedule_graph(
 
     Returns
     -------
-    None
-        The method returns after submitting the non-empty subgraphs. The
-        remote ``schedule_graph`` calls are not awaited here.
+    list[ActorID]
+        IDs of the scheduling actors that received a non-empty subgraph.
 
     Notes
     -----
@@ -321,10 +320,33 @@ def partition_and_schedule_graph(
                 else:
                     partitioned_graphs[actor_id][dep] = ScheduledByOtherActor(graph_key_to_actor_id_map[dep])
 
+    scheduled_actor_ids: list[ActorID] = []
     for actorID, actor_handle in scheduling_actor_id_to_handle.items():
         if partitioned_graphs[actorID]:
             # give subgraph to actor for scheduling
             actor_handle.schedule_graph.remote(graph_id, partitioned_graphs[actorID])
+            scheduled_actor_ids.append(actorID)
+    return scheduled_actor_ids
+
+
+@ray.remote(num_cpus=0)
+def _release_graph_when_ready(
+    graph_id: int,
+    result_refs: list[ray.ObjectRef],
+    actor_handles: list[RayActorHandle],
+) -> None:
+    """
+    Release a persistent graph's refs once its result refs are available.
+
+    Used only for ``ray_persist=True`` results: the caller returns the refs
+    immediately, so the scheduling actors must keep ``GraphInfo.refs`` alive
+    until those refs have been materialized. ``fetch_local=False`` waits for
+    readiness without pulling the result payloads into this helper's worker.
+    """
+    if result_refs:
+        ray.wait(result_refs, num_returns=len(result_refs), fetch_local=False)
+    if actor_handles:
+        ray.get([handle.clear_graph.remote(graph_id) for handle in actor_handles])
 
 
 def deisa_ray_get(full_dask_graph: dict, keys_needed: list, **kwargs):
@@ -413,7 +435,7 @@ def deisa_ray_get(full_dask_graph: dict, keys_needed: list, **kwargs):
         full_dask_graph, scheduling_actor_id_to_handle
     )
 
-    partition_and_schedule_graph(
+    scheduled_actor_ids = partition_and_schedule_graph(
         full_dask_graph=full_dask_graph,
         graph_key_to_actor_id_map=graph_key_to_actor_id_map,
         scheduling_actor_id_to_handle=scheduling_actor_id_to_handle,
@@ -431,16 +453,30 @@ def deisa_ray_get(full_dask_graph: dict, keys_needed: list, **kwargs):
         actor_handle = scheduling_actor_id_to_handle[actor_id]
         result_refs[key] = actor_handle.get_value.remote(graph_id, key)
 
+    scheduled_actor_handles = [scheduling_actor_id_to_handle[actor_id] for actor_id in scheduled_actor_ids]
+
     # With ray_persist=True the caller receives references; otherwise the
     # values are materialized below with one batched ray.get.
     if kwargs.get("ray_persist"):
+        # The caller receives refs, not values. Keep GraphInfo.refs alive until
+        # those refs are ready, then drop them in the background so the object
+        # store does not retain every scheduled graph forever.
+        _release_graph_when_ready.remote(graph_id, list(result_refs.values()), scheduled_actor_handles)
         # Used to return results in same shape as keys_needed
         return nested_get(keys_needed, result_refs)
 
     # unwrap once using batched ray.get and repack into dict
     keys = list(result_refs.keys())
     refs = list(result_refs.values())  # materialize once, preserves order
-    vals = ray.get(refs)  # 1st batched get
+    try:
+        vals = ray.get(refs)  # 1st batched get
+    finally:
+        # The requested results are resolved (or failed), so no worker will call
+        # get_value for this graph anymore. Drop GraphInfo.refs so Ray can free
+        # all task results associated with this graph.
+        if scheduled_actor_handles:
+            ray.get([handle.clear_graph.remote(graph_id) for handle in scheduled_actor_handles])
+
     results = dict(zip(keys, vals))
 
     # Used to return results in same shape as keys_needed

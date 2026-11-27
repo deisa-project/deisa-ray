@@ -475,6 +475,25 @@ class SchedulingActor(NodeActorBase):
 
         info.scheduled_event.set()
 
+    def clear_graph(self, graph_id: int) -> None:
+        """
+        Release all references retained for a completed graph.
+
+        ``schedule_graph`` stores the refs produced by
+        ``ray_dask_get(..., ray_persist=True)`` in ``GraphInfo.refs`` so other
+        scheduling actors can fetch cross-actor dependencies through
+        :meth:`get_value`. Once the scheduler has resolved every requested
+        result for the graph, those refs are no longer needed. Removing the
+        ``GraphInfo`` lets Ray reclaim the task results from the object store
+        instead of pinning them for the lifetime of this actor.
+
+        Parameters
+        ----------
+        graph_id : int
+            Identifier of the graph to discard. Unknown IDs are ignored.
+        """
+        self.graph_infos._data.pop(graph_id, None)
+
     async def substitute_graph_values_with_refs(self, graph_id: int, graph: dict[GraphKey, GraphValue]):
         """
         Replace placeholders in a graph with concrete Ray ObjectRefs.
