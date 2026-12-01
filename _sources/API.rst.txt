@@ -39,8 +39,7 @@ Main imports
 
 .. code-block:: python
 
-    from deisa.ray.bridge import Bridge
-    from deisa.ray.window_handler import Deisa
+    from deisa.ray import Bridge, Deisa, MergeablePCA
     from deisa.ray.types import DeisaArray, Window, to_hdf5
 
 Simulation-side API
@@ -89,13 +88,14 @@ Arguments
         the grid derived from ``global_shape`` and ``chunk_shape``.
 
 ``comm``
-    Required communicator implementing ``deisa.core.ICommunicator``. A raw
-    ``mpi4py.MPI.Comm`` is accepted and wrapped automatically. The bridge ID is
-    derived from ``comm.Get_rank()``. ``Bridge.get`` uses ``bcast`` so bridge
-    ``0`` can query feedback once and share the result with all participating
-    bridges. Passing an MPI communicator is the recommended option when the
-    simulation already has one. Non-MPI applications may pass any object that
-    implements ``deisa.core.ICommunicator``.
+    Required communicator implementing ``deisa.core.ICommunicator`` (or any
+    object exposing its ``Get_rank``, ``Get_size``, ``gather``, ``bcast``, and
+    ``barrier`` methods). An ``mpi4py.MPI.Comm`` is accepted directly; the
+    bridge uses it as-is rather than wrapping it. The bridge ID is derived from
+    ``comm.Get_rank()``. ``Bridge.get`` uses ``bcast`` so bridge ``0`` can
+    query feedback once and share the result with all participating bridges.
+    Passing an MPI communicator is the recommended option when the simulation
+    already has one.
 
 ``_node_id``, ``scheduling_actor_cls``, ``_init_retries``
     Implementation and testing hooks. Normal users should not need them.
@@ -103,11 +103,13 @@ Arguments
 Behavior
 """"""""
 
-During construction, ``Bridge`` validates array metadata, normalizes its
-communicator, starts Ray with ``address="auto"`` if needed,
-creates or reuses a detached scheduling actor on the local Ray node, registers
-the chunk metadata with that actor, waits for actor readiness, and finally
-enters a communicator barrier so all bridges start from a consistent point.
+During construction, ``Bridge`` validates array metadata and the communicator,
+starts Ray if needed (using ``DEISA_RAY_ADDRESS`` or ``RAY_ADDRESS``, then
+``"auto"``), creates or reuses a detached scheduling actor on the local Ray
+node, registers the chunk metadata with that actor, waits for actor readiness,
+and finally enters a communicator barrier so all bridges start from a
+consistent point. It then asks the node actor to finalize registration with
+the head actor.
 
 If the communicator cannot synchronize all participating ranks, construction
 raises the underlying communicator error during the final barrier.
@@ -135,16 +137,15 @@ Arguments
 ``timestep``
     Integer timestep for the chunk.
 
-``test_mode``
-    Reserved test hook and currently ignored.
-
 Behavior
 """"""""
 
-``send`` stores the chunk in Ray's object store with the scheduling actor as
-owner, forwards the object reference to the scheduling actor, and blocks until
-that actor has processed the chunk. If the scheduling layer detects a contract
-violation, ``send`` raises ``ContractError``.
+``send`` copies the chunk into Ray's object store, forwards the object
+reference to the local scheduling actor, and blocks until that actor has
+accepted the chunk and the node's share of the timestep is complete. If the
+scheduling layer detects a contract violation, ``send`` raises
+``ContractError``. Other unexpected errors are printed to stderr and do not
+propagate, so a transient analytics failure does not crash the simulation.
 
 The timestep stream must be non-decreasing globally: all data for timestep
 ``i`` must be sent before any data for timestep ``j > i``. The analytics loop
@@ -165,8 +166,8 @@ bridge ``0`` sends an internal sentinel array named
 received.
 
 ``timestep`` is the timestep attached to the sentinel. A common pattern is to
-use the first timestep after the last real send. ``close`` returns the same
-integer.
+use the first timestep after the last real send. ``close`` returns ``None``;
+the value is only used as the sentinel's timestep.
 
 ``Bridge.get``
 ^^^^^^^^^^^^^^
@@ -184,23 +185,27 @@ other bridges.
 Arguments
 """""""""
 
-``name``
+``key``
     Feedback key to read.
 
 ``timestep``
     Optional timestep associated with the requested feedback value. When it is
-    provided, ``get`` returns the value for exactly that timestep, or ``None``
-    if no value is currently retained for that key/timestep. When omitted,
-    ``get`` returns the retained queue for ``name`` as a list of
-    ``(timestep, value)`` pairs, or ``None`` if no feedback exists for the key.
+    provided, ``get`` returns the value for exactly that timestep, or
+    ``default`` if no value is currently retained for that key/timestep. When
+    omitted, ``get`` returns the retained queue for ``key`` as a list of
+    ``(timestep, value)`` pairs, or ``default`` if no feedback exists for the
+    key.
+
+``default``
+    Value returned when no matching feedback exists. Defaults to ``None``.
 
 Behavior
 """"""""
 
 Feedback values are stored in fixed-size per-key queues on the head actor.
 Older entries may be dropped after analytics publishes more values than the
-queue can hold. A missing value returns ``None``; there is no ``default``
-argument in the current API.
+queue can hold. A missing value returns ``default``, so ``None`` can remain a
+legitimate feedback value.
 
 Feedback is asynchronous and intentionally opportunistic. Analytics callbacks
 run after DEISA has observed a later timestep, or the close sentinel, so
@@ -229,8 +234,9 @@ Arguments
     when it first connects.
 
 ``max_simulation_ahead``
-    Number of timesteps the simulation may be ahead of analytics before
-    scheduling applies back-pressure. The default is ``1``.
+    Configured lookahead for the simulation relative to analytics. The current
+    head actor records this value but does not enforce a limit, so it should
+    not be relied on for back-pressure. The default is ``1``.
 
 ``feedback_queue_size``
     Maximum number of feedback entries retained per key on the head actor.
@@ -243,6 +249,12 @@ The constructor is intentionally cheap: it records configuration but does not
 start Ray. Ray connection, Dask scheduler configuration, and head actor creation
 happen lazily when registering callbacks or executing them.
 
+Dask execution uses the Dask-on-Ray scheduler by default. Setting the
+``DEISA_DISTRIBUTED_SCHEDULING`` environment variable to ``1``, ``true``,
+``yes``, or ``on`` switches to the distributed scheduler that partitions task
+graphs across the per-node actors. Ray connection attempts use
+``DEISA_RAY_ADDRESS`` first, then ``RAY_ADDRESS``, and finally ``"auto"``.
+
 ``Deisa.register_callback``
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -254,7 +266,7 @@ happen lazily when registering callbacks or executing them.
 
     deisa.register_callback(
         summary,
-        [Window("temperature", size=3)],
+        Window("temperature", size=3),
         when="AND",
     )
 
@@ -263,15 +275,16 @@ Registers a callback to be called from ``execute_callbacks``.
 Arguments
 """""""""
 
-``simulation_callback``
+``callback``
     Callable that receives keyword arguments named after each ``Window``.
     Each argument is a ``list[DeisaArray]``. For ergonomic callbacks, choose
     array names that are valid Python parameter names, or write the callback to
     accept ``**kwargs``.
 
-``arrays_spec``
-    List of ``Window`` objects describing which arrays the callback needs
-    and how many timesteps should be kept for each array.
+``*callback_args``
+    One or more ``Window`` objects (or plain array-name strings, treated as
+    ``Window(name, size=1)``) describing which arrays the callback needs and
+    how many timesteps should be kept for each array.
 
 ``exception_handler``
     Optional callable invoked when the user callback raises. If omitted, the
@@ -279,11 +292,11 @@ Arguments
     ``TimeoutError`` and ``AssertionError`` are re-raised by the execution loop.
 
 ``when``
-    ``"AND"`` or ``"OR"``. With ``"AND"``, the callback runs only when every
-    requested array has new data for the current timestep. With ``"OR"``, the
-    callback runs after all requested arrays have been seen at least once and
-    at least one requested array has new data; arrays without new data reuse
-    their latest window.
+    ``"AND"`` or ``"OR"``. With ``"AND"``, the callback runs once per analyzed
+    timestep and only when every requested array has new data for that
+    timestep. With ``"OR"``, the callback runs after all requested arrays have
+    been seen at least once, once for each requested array that has new data;
+    arrays without new data reuse their latest window.
 
 Returns
 """""""
@@ -390,22 +403,21 @@ window per array across all registered callbacks.
 ``DeisaArray``
 ^^^^^^^^^^^^^^
 
-``DeisaArray`` is the object passed inside callback windows.
+``DeisaArray`` is the object passed inside callback windows. It subclasses
+``dask.array.Array``, so all normal Dask array operations are available on it
+directly. Use those operations and then call ``compute`` or ``persist`` when
+you want execution.
 
-``dask``
-    A ``dask.array.Array`` representing the full distributed array for one
-    timestep. Use normal Dask operations, then call ``compute`` or ``persist``
-    when you want execution.
-
-``t``
-    Integer timestep associated with the array.
+``t`` / ``timestep``
+    Integer timestep associated with the array. ``timestep`` is a read-only
+    property alias for ``t``.
 
 ``to_hdf5(fname, dataset)``
     Convenience method that writes this array to an HDF5 virtual dataset.
 
 ``to_zarr(...)``
     Convenience wrapper around ``dask.array.to_zarr``. The array is persisted
-    before writing.
+    before writing, and relative local paths are resolved to absolute paths.
 
 ``to_hdf5``
 ^^^^^^^^^^^
@@ -425,6 +437,65 @@ datasets. Chunk payloads are written to hidden chunk files named from the final
 file, dataset name, and chunk position; the final HDF5 file links those chunks
 through VDS. Dataset names with unusual filesystem characters may produce
 awkward chunk filenames, so simple dataset names are recommended.
+
+Mergeable PCA
+-------------
+
+``deisa.ray`` also exports a small PCA implementation built from per-block
+summaries. With the default full local rank the merge is exact:
+
+.. code-block:: python
+
+    from deisa.ray import MergeablePCA
+
+    pca = MergeablePCA(n_components=5)
+    pca.fit(temperature[0])
+
+    coordinates = pca.transform(temperature[0])
+    reconstructed = pca.inverse_transform(coordinates)
+
+    print(pca.components_.shape, pca.explained_variance_ratio_)
+
+``MergeablePCA`` is scikit-learn style: ``fit`` returns the estimator, fitted
+attributes end in an underscore, and ``y`` is accepted and ignored. It does
+not require scikit-learn.
+
+The lower-level primitives are also public:
+
+``local_pca(block, rank=None)``
+    Summarize one 2-D NumPy block as a ``PCASummary``. ``rank=None`` keeps the
+    full local rank.
+
+``local_pca_from_chunk(chunk, rank=None, axis_names=None, feature_axes=None, sample_axes=None)``
+    Summarize one bridge-local NumPy chunk, applying the same axis policy as
+    the estimator before calling ``local_pca``.
+
+``merge_pca(a, b)``
+    Merge two summaries of disjoint samples exactly. The merge carries the
+    classical Chan-Golub-LeVeque mean correction, so no source sample is
+    needed.
+
+``merge_tree(summaries)``
+    Reduce several summaries with a balanced pairwise tree.
+
+Two parameters control the accuracy/bandwidth trade-off:
+
+``local_rank``
+    Maximum rank retained per leaf. The default, ``None``, keeps the full
+    local rank and makes the merge exact. A smaller value shrinks what crosses
+    a process boundary at the cost of the discarded variance.
+
+``feature_axes`` / ``sample_axes``
+    For arrays with more than two dimensions, state which axes are features
+    and which are samples. Names or positions are accepted. If neither is
+    given, the axes left whole by the Dask chunking are the features and the
+    split axes are the samples; if that is ambiguous, the last axis is used.
+    A 2-D array needs no configuration.
+
+For a Dask array, the complete feature dimension must live in a single chunk.
+A summary that would not be smaller than the data it describes is refused;
+pass ``local_rank`` below the sample count, or choose the other axis
+partition.
 
 Execution guarantees and assumptions
 ------------------------------------
@@ -459,18 +530,22 @@ Collective operations
 
 Feedback ordering
     ``Deisa.set`` stores timestamped feedback in per-key queues. For each key,
-    feedback timesteps must be strictly increasing. ``Bridge.get`` returns
-    ``None`` for missing values, and may miss values that are too old for the
-    retained queue.
+    feedback timesteps must be strictly increasing. ``Bridge.get`` returns its
+    ``default`` argument (``None`` by default) for missing values, and may miss
+    values that are too old for the retained queue.
 
 Data locality
-    ``Bridge.send`` stores chunks in Ray's object store under the local
-    scheduling actor. Dask graphs are then scheduled by Ray, with optional
-    experimental distributed scheduling controlled by project configuration.
+    ``Bridge.send`` stores chunks in Ray's object store and forwards their
+    references to the local scheduling actor. Dask graphs are then scheduled
+    by Ray. The experimental distributed scheduler is enabled with
+    ``DEISA_DISTRIBUTED_SCHEDULING``.
 
 Current limitations
 -------------------
 
+- The ``distributed`` library (``dask.distributed``) cannot be used together
+  with ``deisa-ray``. DEISA installs its own Dask-on-Ray scheduler, so
+  ``distributed`` must not be installed or used alongside it.
 - Feedback is for small Python objects. Distributed-array feedback from
   analytics back to simulation is not part of the current user API.
 - ``Bridge.send`` expects CPU ``numpy.ndarray`` inputs.

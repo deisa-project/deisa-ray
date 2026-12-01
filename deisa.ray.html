@@ -204,6 +204,7 @@
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.config.html">deisa.ray.config module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.errors.html">deisa.ray.errors module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.head_node.html">deisa.ray.head_node module</a></li>
+<li class="toctree-l2"><a class="reference internal" href="deisa.ray.mergeable_pca.html">deisa.ray.mergeable_pca module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.scheduling_actor.html">deisa.ray.scheduling_actor module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.types.html">deisa.ray.types module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.utils.html">deisa.ray.utils module</a></li>
@@ -257,7 +258,12 @@
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="deisa.ray.bridge.html">deisa.ray.bridge module</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.bridge.html#deisa.ray.bridge.Bridge"><code class="docutils literal notranslate"><span class="pre">Bridge</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="deisa.ray.bridge.html#deisa.ray.bridge.Bridge.bridge_id"><code class="docutils literal notranslate"><span class="pre">Bridge.bridge_id</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="deisa.ray.bridge.html#deisa.ray.bridge.Bridge.arrays_metadata"><code class="docutils literal notranslate"><span class="pre">Bridge.arrays_metadata</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="deisa.ray.bridge.html#deisa.ray.bridge.Bridge.comm"><code class="docutils literal notranslate"><span class="pre">Bridge.comm</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="deisa.ray.bridge.html#deisa.ray.bridge.Bridge.node_id"><code class="docutils literal notranslate"><span class="pre">Bridge.node_id</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="deisa.ray.bridge.html#deisa.ray.bridge.Bridge.node_actor"><code class="docutils literal notranslate"><span class="pre">Bridge.node_actor</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="deisa.ray.bridge.html#deisa.ray.bridge.Bridge.head_actor"><code class="docutils literal notranslate"><span class="pre">Bridge.head_actor</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="deisa.ray.bridge.html#deisa.ray.bridge.Bridge.close"><code class="docutils literal notranslate"><span class="pre">Bridge.close()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="deisa.ray.bridge.html#deisa.ray.bridge.Bridge.get"><code class="docutils literal notranslate"><span class="pre">Bridge.get()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="deisa.ray.bridge.html#deisa.ray.bridge.Bridge.send"><code class="docutils literal notranslate"><span class="pre">Bridge.send()</span></code></a></li>
@@ -275,13 +281,42 @@
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="deisa.ray.head_node.html">deisa.ray.head_node module</a></li>
+<li class="toctree-l1"><a class="reference internal" href="deisa.ray.mergeable_pca.html">deisa.ray.mergeable_pca module</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="deisa.ray.mergeable_pca.html#what-this-module-provides">What this module provides</a></li>
+<li class="toctree-l2"><a class="reference internal" href="deisa.ray.mergeable_pca.html#attribution-the-algebra-here-is-classical-not-novel">Attribution: the algebra here is classical, NOT novel</a></li>
+<li class="toctree-l2"><a class="reference internal" href="deisa.ray.mergeable_pca.html#scalability-what-saturates-and-what-a-node-costs">Scalability: what saturates, and what a node costs</a></li>
+<li class="toctree-l2"><a class="reference internal" href="deisa.ray.mergeable_pca.html#n-dimensional-input-the-axis-policy">n-dimensional input: the axis policy</a></li>
+<li class="toctree-l2"><a class="reference internal" href="deisa.ray.mergeable_pca.html#the-default-feature-axes-come-from-the-chunk-layout-never-from-a-name">The default feature axes come from the chunk layout, never from a name</a></li>
+<li class="toctree-l2"><a class="reference internal" href="deisa.ray.mergeable_pca.html#two-layouts-measured-and-they-behave-oppositely">Two layouts, measured, and they behave OPPOSITELY</a></li>
+<li class="toctree-l2"><a class="reference internal" href="deisa.ray.mergeable_pca.html#repository-constraints-honoured-here">Repository constraints honoured here</a></li>
+<li class="toctree-l2"><a class="reference internal" href="deisa.ray.mergeable_pca.html#deisa.ray.mergeable_pca.MergeablePCA"><code class="docutils literal notranslate"><span class="pre">MergeablePCA</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="deisa.ray.mergeable_pca.html#deisa.ray.mergeable_pca.MergeablePCA.fit"><code class="docutils literal notranslate"><span class="pre">MergeablePCA.fit()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="deisa.ray.mergeable_pca.html#deisa.ray.mergeable_pca.MergeablePCA.fit_transform"><code class="docutils literal notranslate"><span class="pre">MergeablePCA.fit_transform()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="deisa.ray.mergeable_pca.html#deisa.ray.mergeable_pca.MergeablePCA.inverse_transform"><code class="docutils literal notranslate"><span class="pre">MergeablePCA.inverse_transform()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="deisa.ray.mergeable_pca.html#deisa.ray.mergeable_pca.MergeablePCA.transform"><code class="docutils literal notranslate"><span class="pre">MergeablePCA.transform()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="deisa.ray.mergeable_pca.html#deisa.ray.mergeable_pca.PCASummary"><code class="docutils literal notranslate"><span class="pre">PCASummary</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="deisa.ray.mergeable_pca.html#deisa.ray.mergeable_pca.PCASummary.rank"><code class="docutils literal notranslate"><span class="pre">PCASummary.rank</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="deisa.ray.mergeable_pca.html#deisa.ray.mergeable_pca.local_pca"><code class="docutils literal notranslate"><span class="pre">local_pca()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="deisa.ray.mergeable_pca.html#deisa.ray.mergeable_pca.local_pca_from_chunk"><code class="docutils literal notranslate"><span class="pre">local_pca_from_chunk()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="deisa.ray.mergeable_pca.html#deisa.ray.mergeable_pca.merge_pca"><code class="docutils literal notranslate"><span class="pre">merge_pca()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="deisa.ray.mergeable_pca.html#deisa.ray.mergeable_pca.merge_tree"><code class="docutils literal notranslate"><span class="pre">merge_tree()</span></code></a></li>
+</ul>
+</li>
 <li class="toctree-l1"><a class="reference internal" href="deisa.ray.scheduling_actor.html">deisa.ray.scheduling_actor module</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.scheduling_actor.html#deisa.ray.scheduling_actor.NodeActorBase"><code class="docutils literal notranslate"><span class="pre">NodeActorBase</span></code></a><ul>
 <li class="toctree-l3"><a class="reference internal" href="deisa.ray.scheduling_actor.html#deisa.ray.scheduling_actor.NodeActorBase.actor_id"><code class="docutils literal notranslate"><span class="pre">NodeActorBase.actor_id</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="deisa.ray.scheduling_actor.html#deisa.ray.scheduling_actor.NodeActorBase.actor_handle"><code class="docutils literal notranslate"><span class="pre">NodeActorBase.actor_handle</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="deisa.ray.scheduling_actor.html#deisa.ray.scheduling_actor.NodeActorBase.head"><code class="docutils literal notranslate"><span class="pre">NodeActorBase.head</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="deisa.ray.scheduling_actor.html#deisa.ray.scheduling_actor.NodeActorBase.partial_arrays"><code class="docutils literal notranslate"><span class="pre">NodeActorBase.partial_arrays</span></code></a></li>
-<li class="toctree-l3"><a class="reference internal" href="deisa.ray.scheduling_actor.html#deisa.ray.scheduling_actor.NodeActorBase.feedback"><code class="docutils literal notranslate"><span class="pre">NodeActorBase.feedback</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="deisa.ray.scheduling_actor.html#deisa.ray.scheduling_actor.NodeActorBase.should_persist"><code class="docutils literal notranslate"><span class="pre">NodeActorBase.should_persist</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="deisa.ray.scheduling_actor.html#deisa.ray.scheduling_actor.NodeActorBase.is_finalized"><code class="docutils literal notranslate"><span class="pre">NodeActorBase.is_finalized</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="deisa.ray.scheduling_actor.html#deisa.ray.scheduling_actor.NodeActorBase.finalization_lock"><code class="docutils literal notranslate"><span class="pre">NodeActorBase.finalization_lock</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="deisa.ray.scheduling_actor.html#deisa.ray.scheduling_actor.NodeActorBase.local_nb_chunks"><code class="docutils literal notranslate"><span class="pre">NodeActorBase.local_nb_chunks</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="deisa.ray.scheduling_actor.html#deisa.ray.scheduling_actor.NodeActorBase.nb_chunks_per_dim"><code class="docutils literal notranslate"><span class="pre">NodeActorBase.nb_chunks_per_dim</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="deisa.ray.scheduling_actor.html#deisa.ray.scheduling_actor.NodeActorBase.add_chunk"><code class="docutils literal notranslate"><span class="pre">NodeActorBase.add_chunk()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="deisa.ray.scheduling_actor.html#deisa.ray.scheduling_actor.NodeActorBase.finalize_registration"><code class="docutils literal notranslate"><span class="pre">NodeActorBase.finalize_registration()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="deisa.ray.scheduling_actor.html#deisa.ray.scheduling_actor.NodeActorBase.ready"><code class="docutils literal notranslate"><span class="pre">NodeActorBase.ready()</span></code></a></li>
@@ -292,7 +327,7 @@
 </li>
 <li class="toctree-l1"><a class="reference internal" href="deisa.ray.types.html">deisa.ray.types module</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.types.html#deisa.ray.types.ArrayPerTimestep"><code class="docutils literal notranslate"><span class="pre">ArrayPerTimestep</span></code></a><ul>
-<li class="toctree-l3"><a class="reference internal" href="deisa.ray.types.html#deisa.ray.types.ArrayPerTimestep.chunks_ready_event"><code class="docutils literal notranslate"><span class="pre">ArrayPerTimestep.chunks_ready_event</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="deisa.ray.types.html#deisa.ray.types.ArrayPerTimestep.chunks_ready_future"><code class="docutils literal notranslate"><span class="pre">ArrayPerTimestep.chunks_ready_future</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="deisa.ray.types.html#deisa.ray.types.ArrayPerTimestep.local_chunks"><code class="docutils literal notranslate"><span class="pre">ArrayPerTimestep.local_chunks</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="deisa.ray.types.html#deisa.ray.types.ArrayPerTimestep.dtype"><code class="docutils literal notranslate"><span class="pre">ArrayPerTimestep.dtype</span></code></a></li>
 </ul>
@@ -367,9 +402,14 @@
 </section>
 <section id="module-deisa.ray">
 <span id="module-contents"></span><h2>Module contents<a class="headerlink" href="#module-deisa.ray" title="Link to this heading">¶</a></h2>
+<p>Public API of the Ray backend for DEISA.</p>
+<p>The package exports the simulation-side <a class="reference internal" href="#deisa.ray.Bridge" title="deisa.ray.Bridge"><code class="xref py py-class docutils literal notranslate"><span class="pre">Bridge</span></code></a>, the analytics-side
+<a class="reference internal" href="#deisa.ray.Deisa" title="deisa.ray.Deisa"><code class="xref py py-class docutils literal notranslate"><span class="pre">Deisa</span></code></a> window handler, and the mergeable PCA primitives. The modules
+behind these names are implementation details; import them from <code class="docutils literal notranslate"><span class="pre">deisa.ray</span></code>
+when possible.</p>
 <dl class="py class">
 <dt class="sig sig-object py" id="deisa.ray.Bridge">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">deisa.ray.</span></span><span class="sig-name descname"><span class="pre">Bridge</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">comm</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ICommunicator</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">arrays_metadata</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Dict</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/deisa/ray/bridge.html#Bridge"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#deisa.ray.Bridge" title="Link to this definition">¶</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">deisa.ray.</span></span><span class="sig-name descname"><span class="pre">Bridge</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">comm</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ICommunicator</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">arrays_metadata</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/deisa/ray/bridge.html#Bridge"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#deisa.ray.Bridge" title="Link to this definition">¶</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">IBridge</span></code></p>
 <p>Bridge between MPI ranks and Ray cluster for distributed array processing.</p>
 <p>Each Bridge instance is created by an MPI rank to connect to the Ray cluster
@@ -385,18 +425,74 @@ derived from <code class="docutils literal notranslate"><span class="pre">comm.G
 <li><p><strong>scheduling_actor_cls</strong> (<em>Type</em><em>, </em><em>optional</em>) – Class used to materialize the scheduling actor. Defaults to
 <code class="xref py py-class docutils literal notranslate"><span class="pre">deisa.ray.scheduling_actor.SchedulingActor</span></code>.</p></li>
 <li><p><strong>_init_retries</strong> (<em>int</em><em>, </em><em>optional</em>) – Number of attempts to create and ready the node actor. Defaults to 3.</p></li>
-<li><p><strong>object_store_memory_timeout_s</strong> (<em>float</em><em> or </em><em>None</em><em>, </em><em>optional</em>) – Maximum time to wait for Ray object store memory before raising
-<code class="docutils literal notranslate"><span class="pre">MemoryError</span></code>. Defaults to 100 seconds. Set to <code class="docutils literal notranslate"><span class="pre">None</span></code> to wait forever.</p></li>
 </ul>
 </dd>
 </dl>
 <dl class="py attribute">
+<dt class="sig sig-object py" id="deisa.ray.Bridge.bridge_id">
+<span class="sig-name descname"><span class="pre">bridge_id</span></span><a class="headerlink" href="#deisa.ray.Bridge.bridge_id" title="Link to this definition">¶</a></dt>
+<dd><p>Rank-derived identifier of this bridge, taken from
+<code class="docutils literal notranslate"><span class="pre">comm.Get_rank()</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>int</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="deisa.ray.Bridge.arrays_metadata">
+<span class="sig-name descname"><span class="pre">arrays_metadata</span></span><a class="headerlink" href="#deisa.ray.Bridge.arrays_metadata" title="Link to this definition">¶</a></dt>
+<dd><p>Validated copy of the array metadata, including the sentinel array
+added by bridge <code class="docutils literal notranslate"><span class="pre">0</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>dict[str, dict]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="deisa.ray.Bridge.comm">
+<span class="sig-name descname"><span class="pre">comm</span></span><a class="headerlink" href="#deisa.ray.Bridge.comm" title="Link to this definition">¶</a></dt>
+<dd><p>Communicator used for collective operations.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>deisa.core.ICommunicator</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
 <dt class="sig sig-object py" id="deisa.ray.Bridge.node_id">
 <span class="sig-name descname"><span class="pre">node_id</span></span><a class="headerlink" href="#deisa.ray.Bridge.node_id" title="Link to this definition">¶</a></dt>
-<dd><p>The ID of the node this Bridge is associated with.</p>
+<dd><p>The ID of the Ray node this bridge is associated with.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>str</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="deisa.ray.Bridge.node_actor">
+<span class="sig-name descname"><span class="pre">node_actor</span></span><a class="headerlink" href="#deisa.ray.Bridge.node_actor" title="Link to this definition">¶</a></dt>
+<dd><p>Detached scheduling actor that receives this bridge’s chunks.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>RayActorHandle</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="deisa.ray.Bridge.head_actor">
+<span class="sig-name descname"><span class="pre">head_actor</span></span><a class="headerlink" href="#deisa.ray.Bridge.head_actor" title="Link to this definition">¶</a></dt>
+<dd><p>Cached handle to the global head actor; populated lazily by
+<a class="reference internal" href="#deisa.ray.Bridge.get" title="deisa.ray.Bridge.get"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get()</span></code></a>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>RayActorHandle or None</p>
 </dd>
 </dl>
 </dd></dl>
@@ -405,14 +501,16 @@ derived from <code class="docutils literal notranslate"><span class="pre">comm.G
 <p>The Bridge automatically initializes Ray if it hasn’t been initialized yet.
 The scheduling actor is created with a detached lifetime to persist beyond
 the Bridge initialization. The actor uses node affinity scheduling to ensure
-it runs on the specified node.</p>
+it runs on the specified node. Construction is collective: after all
+metadata is exchanged, every rank enters <code class="docutils literal notranslate"><span class="pre">comm.barrier()</span></code> and then asks
+its node actor to finalize registration.</p>
 <p class="rubric">Examples</p>
 <p>Create a bridge for a simulation rank that owns one array <code class="docutils literal notranslate"><span class="pre">temperature</span></code>:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">arrays_metadata</span> <span class="o">=</span> <span class="p">{</span>
-    <span class="s2">&quot;temperature&quot;</span><span class="p">:</span> <span class="p">{</span>
-        <span class="s2">&quot;global_shape&quot;</span><span class="p">:</span> <span class="p">(</span><span class="mi">40</span><span class="p">,</span> <span class="mi">40</span><span class="p">),</span>
-        <span class="s2">&quot;chunk_shape&quot;</span><span class="p">:</span> <span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="mi">10</span><span class="p">),</span>
-        <span class="s2">&quot;chunk_position&quot;</span><span class="p">:</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span>
+    <span class="s2">"temperature"</span><span class="p">:</span> <span class="p">{</span>
+        <span class="s2">"global_shape"</span><span class="p">:</span> <span class="p">(</span><span class="mi">40</span><span class="p">,</span> <span class="mi">40</span><span class="p">),</span>
+        <span class="s2">"chunk_shape"</span><span class="p">:</span> <span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="mi">10</span><span class="p">),</span>
+        <span class="s2">"chunk_position"</span><span class="p">:</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span>
     <span class="p">}</span>
 <span class="p">}</span>
 <span class="n">bridge</span> <span class="o">=</span> <span class="n">Bridge</span><span class="p">(</span>
@@ -421,7 +519,7 @@ it runs on the specified node.</p>
 <span class="p">)</span>
 
 <span class="n">bridge</span><span class="o">.</span><span class="n">send</span><span class="p">(</span>
-    <span class="n">array_name</span><span class="o">=</span><span class="s2">&quot;temperature&quot;</span><span class="p">,</span>
+    <span class="n">array_name</span><span class="o">=</span><span class="s2">"temperature"</span><span class="p">,</span>
     <span class="n">chunk</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="mi">10</span><span class="p">,</span> <span class="mi">10</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">),</span>
     <span class="n">timestep</span><span class="o">=</span><span class="mi">0</span>
 <span class="p">)</span>
@@ -433,9 +531,16 @@ it runs on the specified node.</p>
 <dd><p>Close the bridge by signaling analytics that the simulation finished.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>timestep</strong> (<em>int</em>) – The timestep index corresponding to the sentinel chunk.</p>
+<dd class="field-odd"><p><strong>timestep</strong> (<em>int</em>) – The timestep index attached to the sentinel chunk, normally the
+first timestep after the last real send.</p>
 </dd>
 </dl>
+<p class="rubric">Notes</p>
+<p>All participating bridges must call <code class="docutils literal notranslate"><span class="pre">close</span></code> because the method
+starts with a communicator barrier. Only bridge <code class="docutils literal notranslate"><span class="pre">0</span></code> sends the
+<code class="docutils literal notranslate"><span class="pre">__deisa_last_iteration_array</span></code> sentinel; analytics stop when that
+sentinel is dequeued. The method is idempotent: after the first call
+it returns immediately.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -502,13 +607,20 @@ data is processed by the node actor.</p>
 </dd>
 </dl>
 <p class="rubric">Notes</p>
-<p>The chunk is stored in Ray’s object store with the node actor as the owner,
-ensuring the reference persists even after the simulation script terminates.
-This method blocks until the node actor has the chunk.</p>
+<p>The chunk is copied into Ray’s object store from the calling process
+and only its reference is sent to the node actor. The call blocks
+until the node actor has accepted the chunk and has either forwarded
+the node’s complete set of chunks for this timestep to the head actor
+or joined the wait for that to happen.</p>
+<p>Only <a class="reference internal" href="deisa.ray.errors.html#deisa.ray.errors.ContractError" title="deisa.ray.errors.ContractError"><code class="xref py py-class docutils literal notranslate"><span class="pre">ContractError</span></code></a> is re-raised.
+Unexpected errors are reported to stderr by the default exception
+handler and swallowed so that a transient analytics failure does not
+crash the simulation. Callers that need strict failure semantics
+should use the lower-level actor API.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
 <dd class="field-odd"><p><a class="reference internal" href="deisa.ray.errors.html#deisa.ray.errors.ContractError" title="deisa.ray.errors.ContractError"><strong>ContractError</strong></a> – When the scheduling node detects a contract violation for the
-    provided chunk.</p>
+    provided chunk, for example an undeclared array name.</p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p>Blocks until the node actor processes the chunk.</p>
@@ -526,16 +638,34 @@ This method blocks until the node actor has the chunk.</p>
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">deisa.ray.</span></span><span class="sig-name descname"><span class="pre">Deisa</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">feedback_queue_size</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1024</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/deisa/ray/window_handler.html#Deisa"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#deisa.ray.Deisa" title="Link to this definition">¶</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">IDeisa</span></code></p>
 <p>Entry point that orchestrates analytics callbacks on Ray.</p>
-<p>Provides an API for registering sliding window callbacks and executing
-them as arrays arrive from simulation ranks.</p>
+<p>The handler is cheap to construct: Ray is not touched until a callback is
+registered or <a class="reference internal" href="#deisa.ray.Deisa.execute_callbacks" title="deisa.ray.Deisa.execute_callbacks"><code class="xref py py-meth docutils literal notranslate"><span class="pre">execute_callbacks()</span></code></a> runs. Once connected, it creates
+the global head actor, declares whether distributed scheduling is enabled,
+and then serves arrays published by the simulation bridges.</p>
+<p>Callback arrays are <code class="docutils literal notranslate"><span class="pre">DeisaArray</span></code> instances, which are Dask arrays tagged
+with the timestep that produced them. Each callback receives one
+<code class="docutils literal notranslate"><span class="pre">list[DeisaArray]</span></code> keyword argument per requested <code class="xref py py-class docutils literal notranslate"><span class="pre">Window</span></code>, ordered
+oldest to newest.</p>
+<p>Feedback in the analytics-to-simulation direction is published with
+<a class="reference internal" href="#deisa.ray.Deisa.set" title="deisa.ray.Deisa.set"><code class="xref py py-meth docutils literal notranslate"><span class="pre">set()</span></code></a> and read collectively with
+<a class="reference internal" href="deisa.ray.bridge.html#deisa.ray.bridge.Bridge.get" title="deisa.ray.bridge.Bridge.get"><code class="xref py py-meth docutils literal notranslate"><span class="pre">deisa.ray.bridge.Bridge.get()</span></code></a>.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="deisa.ray.Deisa.execute_callbacks">
 <span class="sig-name descname"><span class="pre">execute_callbacks</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="reference internal" href="_modules/deisa/ray/window_handler.html#Deisa.execute_callbacks"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#deisa.ray.Deisa.execute_callbacks" title="Link to this definition">¶</a></dt>
 <dd><p>Execute the registered simulation callback loop.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>RuntimeError</strong> – If no callback has been registered, or if arrays arrive with a
+    timestep older than the timestep currently being analyzed.</p>
+</dd>
+</dl>
 <p class="rubric">Notes</p>
-<p>Supports a single registered callback at present. Manages array
-retrieval from the head actor, windowed
-array delivery, and garbage collection between iterations.</p>
+<p>The loop marks analytics as ready, allocates one queue per requested
+array, and pulls arrays from the head actor. It analyzes all callbacks
+for timestep <code class="docutils literal notranslate"><span class="pre">i</span></code> when it first sees an array from a later timestep
+(or the close sentinel), then keeps that later array for the next
+round. Callbacks may be several; each is evaluated independently with
+its own <code class="docutils literal notranslate"><span class="pre">when</span></code> policy.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -546,10 +676,13 @@ array delivery, and garbage collection between iterations.</p>
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>*callback_args</strong> (<em>CallbackArgs</em>) – Array descriptions the callback should receive.</p></li>
-<li><p><strong>exception_handler</strong> (<em>Optional</em><em>[</em><em>Callable</em><em>]</em><em>, </em><em>optional</em>) – Handler invoked when the user callback raises. Defaults to
-<code class="xref py py-func docutils literal notranslate"><span class="pre">deisa.core.IDeisa.__default_exception_handler()</span></code>.</p></li>
-<li><p><strong>when</strong> (<em>Literal</em><em>[</em><em>&quot;AND&quot;</em><em>, </em><em>&quot;OR&quot;</em><em>]</em><em>, </em><em>optional</em>) – Governs whether all arrays (<code class="docutils literal notranslate"><span class="pre">&quot;AND&quot;</span></code>) or any array (<code class="docutils literal notranslate"><span class="pre">&quot;OR&quot;</span></code>)
-must be available before the callback runs. Defaults to <code class="docutils literal notranslate"><span class="pre">&quot;AND&quot;</span></code>.</p></li>
+<li><p><strong>exception_handler</strong> (<em>Callable</em><em>, </em><em>optional</em>) – Handler invoked when the user callback raises. Defaults to
+<code class="docutils literal notranslate"><span class="pre">IDeisa._IDeisa__default_exception_handler</span></code> from
+<code class="docutils literal notranslate"><span class="pre">deisa.core</span></code>. <code class="docutils literal notranslate"><span class="pre">TimeoutError</span></code> and <code class="docutils literal notranslate"><span class="pre">AssertionError</span></code> are
+re-raised by the execution loop instead of being handled.</p></li>
+<li><p><strong>when</strong> (<em>Literal</em><em>[</em><em>&quot;AND&quot;</em><em>, </em><em>&quot;OR&quot;</em><em>]</em><em>, </em><em>optional</em>) – Governs whether all requested arrays (<code class="docutils literal notranslate"><span class="pre">&quot;AND&quot;</span></code>) or any newly
+updated requested array (<code class="docutils literal notranslate"><span class="pre">&quot;OR&quot;</span></code>) may trigger the callback.
+Defaults to <code class="docutils literal notranslate"><span class="pre">&quot;AND&quot;</span></code>.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -569,16 +702,22 @@ handler.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>callback</strong> (<em>Callable</em>) – Function to run for each iteration; receives arrays as kwargs
-and <code class="docutils literal notranslate"><span class="pre">timestep</span></code>.</p></li>
-<li><p><strong>*callback_args</strong> (<em>CallbackArgs</em>) – Descriptions of arrays to stream to the callback (with optional
-sliding windows).
-Maximum iterations to execute. Default is a large sentinel.</p></li>
-<li><p><strong>exception_handler</strong> (<em>Optional</em><em>[</em><em>Callable</em><em>]</em>) – Exception handler to handle any exception thrown by simulation
-(like division by zero). Defaults to printing the error and moving on.</p></li>
-<li><p><strong>when</strong> (<em>Literal</em><em>[</em><em>'AND'</em><em>, </em><em>'OR'</em><em>]</em>) – When callback have multiple arrays, govern when callback should be called.
-<cite>AND</cite>: only call callback if ALL required arrays have been shared for a given timestep.
-<cite>OR</cite>: call callback if ANY array has been shared for a given timestep.</p></li>
+<li><p><strong>callback</strong> (<em>Callable</em>) – Function to run for each analyzed timestep. It receives one
+keyword argument per requested window; each value is a list of
+<code class="docutils literal notranslate"><span class="pre">DeisaArray</span></code> objects ordered oldest to newest. The timestep is
+available as <code class="docutils literal notranslate"><span class="pre">array.t</span></code> (or <code class="docutils literal notranslate"><span class="pre">array.timestep</span></code>).</p></li>
+<li><p><strong>*callback_args</strong> (<em>CallbackArgs</em>) – Descriptions of the arrays to stream to the callback. Each entry
+may be a <a class="reference internal" href="deisa.ray.types.html#deisa.ray.types.Window" title="deisa.ray.types.Window"><code class="xref py py-class docutils literal notranslate"><span class="pre">Window</span></code></a> (with an optional
+sliding-window size) or a plain array name, which is treated as
+<code class="docutils literal notranslate"><span class="pre">Window(name,</span> <span class="pre">size=1)</span></code>.</p></li>
+<li><p><strong>exception_handler</strong> (<em>Callable</em><em>, </em><em>optional</em>) – Handler invoked when the callback raises. Defaults to the
+<code class="docutils literal notranslate"><span class="pre">deisa.core</span></code> handler, which prints the exception and lets
+analytics continue.</p></li>
+<li><p><strong>when</strong> (<em>Literal</em><em>[</em><em>'AND'</em><em>, </em><em>'OR'</em><em>]</em>) – Controls when a callback with several arrays runs. <code class="docutils literal notranslate"><span class="pre">&quot;AND&quot;</span></code> calls
+it once per analyzed timestep, but only when every requested array
+has new data. <code class="docutils literal notranslate"><span class="pre">&quot;OR&quot;</span></code> calls it once for each requested array that
+has new data, provided every requested array has been seen at
+least once; arrays without new data reuse their latest window.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -588,6 +727,9 @@ Maximum iterations to execute. Default is a large sentinel.</p></li>
 <dd class="field-odd"><p>Callable</p>
 </dd>
 </dl>
+<p class="rubric">Notes</p>
+<p>Registration connects to Ray if the handler is not connected yet, so
+the head actor exists before the simulation starts sending data.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -597,9 +739,11 @@ Maximum iterations to execute. Default is a large sentinel.</p></li>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>key</strong> (<em>Hashable</em>) – Identifier for the shared value.</p></li>
-<li><p><strong>value</strong> (<em>Any</em>) – Value to store.</p></li>
-<li><p><strong>timestep</strong> (<em>Hashable</em>) – Timestep associated with <code class="docutils literal notranslate"><span class="pre">value</span></code>.</p></li>
+<li><p><strong>key</strong> (<em>str</em>) – Identifier for the shared value.</p></li>
+<li><p><strong>value</strong> (<em>Any</em>) – Value to store. It must be a small Python object; this channel is
+not intended for distributed arrays.</p></li>
+<li><p><strong>timestep</strong> (<em>int</em>) – Timestep associated with <code class="docutils literal notranslate"><span class="pre">value</span></code>. For a given key, feedback
+timesteps must be strictly increasing.</p></li>
 </ul>
 </dd>
 </dl>
@@ -612,6 +756,331 @@ Bridges retrieve them collectively with
 <code class="docutils literal notranslate"><span class="pre">bridge.get(&quot;foo&quot;,</span> <span class="pre">timestep=t)</span></code>.</p>
 </dd></dl>
 
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="deisa.ray.MergeablePCA">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">deisa.ray.</span></span><span class="sig-name descname"><span class="pre">MergeablePCA</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">n_components</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">whiten</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">copy</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">batch_size</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">local_rank</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">axis_names</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Sequence</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">feature_axes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sample_axes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/deisa/ray/mergeable_pca.html#MergeablePCA"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#deisa.ray.MergeablePCA" title="Link to this definition">¶</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>PCA of a Dask array computed from mergeable per-block summaries, never from the pooled samples.</p>
+<p>The estimator is scikit-learn-STYLE – trailing-underscore fitted attributes, <code class="docutils literal notranslate"><span class="pre">fit</span></code> returning <code class="docutils literal notranslate"><span class="pre">self</span></code>, <code class="docutils literal notranslate"><span class="pre">y</span></code>
+accepted and ignored – but it deliberately does not subclass <code class="docutils literal notranslate"><span class="pre">sklearn.base.BaseEstimator</span></code>: scikit-learn is not a
+dependency of this repository and adding one to obtain a base class is not worth it. Everything scikit-learn’s
+estimator protocol actually needs (validate params in <code class="docutils literal notranslate"><span class="pre">__init__</span></code>, do no work there, fit, transform) is here.</p>
+<section id="how-it-works">
+<h3>How it works<a class="headerlink" href="#how-it-works" title="Link to this heading">¶</a></h3>
+<p><code class="xref py py-meth docutils literal notranslate"><span class="pre">_fit_dask_delayed()</span></code> builds one <code class="docutils literal notranslate"><span class="pre">dask.delayed(local_pca)</span></code> task per input block and reduces those summaries
+with a balanced tree of <code class="docutils literal notranslate"><span class="pre">dask.delayed(merge_pca)</span></code> tasks (the shape of Iwen &amp; Ong, arXiv:1601.07010, Algorithm 1).
+The reduction consumes ONLY summaries: no source sample ever reaches a merge node, so the summary is a valid
+stand-in for the data it describes. With full local rank the result is not an approximation – it reproduces the
+batch SVD of the whole centered array to roundoff, because the merge carries the Chan-Golub-LeVeque (1979)
+between-block mean correction (see <a class="reference internal" href="#deisa.ray.merge_pca" title="deisa.ray.merge_pca"><code class="xref py py-func docutils literal notranslate"><span class="pre">merge_pca()</span></code></a>).</p>
+</section>
+<section id="two-graph-hooks-deliberately-split">
+<h3>Two graph hooks, deliberately split<a class="headerlink" href="#two-graph-hooks-deliberately-split" title="Link to this heading">¶</a></h3>
+<p><code class="xref py py-meth docutils literal notranslate"><span class="pre">_fit_dask_delayed()</span></code> returns the constructed-but-unbuilt Dask graph and NEVER calls <code class="docutils literal notranslate"><span class="pre">.compute()</span></code>;
+<code class="xref py py-meth docutils literal notranslate"><span class="pre">_fit_dask()</span></code> is the thin <code class="docutils literal notranslate"><span class="pre">.compute()</span></code> wrapper on top of it. This split is not cosmetic: calling
+<code class="docutils literal notranslate"><span class="pre">compute()</span></code> inside the builder is exactly what made the graph unvisualizable in the original design, because a
+computed result is a value and values have no graph to draw. <code class="docutils literal notranslate"><span class="pre">pca._fit_dask_delayed(X).visualize()</span></code> therefore
+works, which is the point of exposing it.</p>
+</section>
+<section id="internal-vs-public-state">
+<h3>Internal vs public state<a class="headerlink" href="#internal-vs-public-state" title="Link to this heading">¶</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">self._summary_</span></code> keeps the mergeable summary, whose rank is generally HIGHER than <code class="docutils literal notranslate"><span class="pre">n_components</span></code> because the
+merge saturates at <code class="docutils literal notranslate"><span class="pre">min(rows(compact),</span> <span class="pre">n_features)</span></code> rather than at the requested component count. The public
+attributes (<code class="docutils literal notranslate"><span class="pre">components_</span></code>, <code class="docutils literal notranslate"><span class="pre">singular_values_</span></code>, <code class="docutils literal notranslate"><span class="pre">explained_variance_</span></code>) describe the REQUESTED final PCA and are
+truncated (and optionally whitened) from <code class="docutils literal notranslate"><span class="pre">_summary_</span></code> afterwards. Truncation and whitening happen ONLY here at the
+root, never mid-tree: both destroy mergeability and exactness, so the tree runs on full untruncated summaries.
+Bridge-side code emits <code class="docutils literal notranslate"><span class="pre">_summary_</span></code>, not the truncated public form.</p>
+</section>
+<section id="the-accuracy-bandwidth-trade-off-of-local-rank">
+<h3>The accuracy/bandwidth trade-off of <code class="docutils literal notranslate"><span class="pre">local_rank</span></code><a class="headerlink" href="#the-accuracy-bandwidth-trade-off-of-local-rank" title="Link to this heading">¶</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">local_rank=None</span></code> keeps the full local rank <code class="docutils literal notranslate"><span class="pre">min(n_block,</span> <span class="pre">n_features)</span></code> and the merge is exact. <code class="docutils literal notranslate"><span class="pre">local_rank=R</span></code>
+truncates each leaf to rank <code class="docutils literal notranslate"><span class="pre">R</span></code> before merging, which shrinks what has to cross a process or network boundary
+from <code class="docutils literal notranslate"><span class="pre">~min(n_block,</span> <span class="pre">d)</span> <span class="pre">*</span> <span class="pre">d</span></code> to <code class="docutils literal notranslate"><span class="pre">~R</span> <span class="pre">*</span> <span class="pre">d</span></code> elements – the knob that makes the bridge path a bandwidth win for
+wide, short blocks. The price is accuracy: the discarded leaf variance cannot be recovered by any merge, so the
+retained subspace drifts from the batch one and the retained variance falls. Both losses are monotone in <code class="docutils literal notranslate"><span class="pre">R</span></code> and
+vanish at <code class="docutils literal notranslate"><span class="pre">R</span> <span class="pre">&gt;=</span> <span class="pre">d</span></code>. There is no universally safe <code class="docutils literal notranslate"><span class="pre">R</span></code>; <a class="reference internal" href="#deisa.ray.MergeablePCA.fit" title="deisa.ray.MergeablePCA.fit"><code class="xref py py-meth docutils literal notranslate"><span class="pre">fit()</span></code></a> refuses the one combination that cannot work
+at all (a root rank below <code class="docutils literal notranslate"><span class="pre">n_components</span></code>) instead of silently returning fewer components.</p>
+<p><code class="docutils literal notranslate"><span class="pre">n_components=None</span></code> is the one request that a truncated merge cannot satisfy either, and it is refused for the
+same reason: “keep everything” asks for <code class="docutils literal notranslate"><span class="pre">min(n_samples,</span> <span class="pre">n_features)</span></code> components, which a truncated merge does not
+reach. The invariant <code class="docutils literal notranslate"><span class="pre">n_components_</span> <span class="pre">==</span> <span class="pre">components_.shape[0]</span></code> holds for every configuration that fits, so a caller
+sizing a buffer from <code class="docutils literal notranslate"><span class="pre">n_components_</span></code> always gets the width it is promised.</p>
+</section>
+<section id="n-dimensional-input-the-axis-policy">
+<h3>n-dimensional input: the axis policy<a class="headerlink" href="#n-dimensional-input-the-axis-policy" title="Link to this heading">¶</a></h3>
+<p>An array of more than two dimensions does not say which axes are SAMPLES (rows) and which are FEATURES (columns),
+and PCA gives a different answer for each choice, so the choice is never guessed. Three constructor parameters
+state it explicitly:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">axis_names</span></code>: what each axis is called, positionally. A Dask array carries no axis names of its own (it has no
+<code class="docutils literal notranslate"><span class="pre">dims</span></code> attribute), so the caller is the only place names can come from – and they then appear verbatim in
+every refusal message, so a message can name the offending axis rather than its position.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">feature_axes</span></code>: which axes are features. Defaults to the axes the CHUNK LAYOUT leaves WHOLE, i.e. the axes
+complete on the rank that holds them, and to the last axis when the layout says nothing (every axis a single
+chunk, or every axis split). A 2-D array always takes the last axis, as it always has.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">sample_axes</span></code>: which axes are samples. Defaults to every axis that is not a feature.</p></li>
+</ul>
+<p>Both <code class="docutils literal notranslate"><span class="pre">feature_axes</span></code> and <code class="docutils literal notranslate"><span class="pre">sample_axes</span></code> accept names or positions, and when BOTH are given they must partition
+the axes exactly. An axis in neither set, in both, or named twice is refused with a message naming it. A 2-D array
+needs none of this – its last axis is the feature axis – so existing 2-D call sites are unaffected. For 2-D
+input without explicit <code class="docutils literal notranslate"><span class="pre">feature_axes</span></code>/<code class="docutils literal notranslate"><span class="pre">sample_axes</span></code>, <code class="docutils literal notranslate"><span class="pre">axis_names</span></code> is accepted and used only in messages;
+passing an explicit axis specification still resolves names through it.</p>
+<p>The array is transposed so the feature axes come last, then reshaped to <code class="docutils literal notranslate"><span class="pre">(n_samples,</span> <span class="pre">n_features)</span></code>. That reshape
+is the ONLY flattening performed, it is value-preserving, and it is explicit in the reported shapes: for an array
+whose split axes are the three spatial ones and whose whole axes are the two velocity ones, the features are
+<code class="docutils literal notranslate"><span class="pre">Nvpar</span> <span class="pre">*</span> <span class="pre">Nmu</span></code> and the samples are the product of the split axes. One leaf is built per Dask block of the SAMPLE
+axes, which is exactly one leaf per rank: a rank’s contiguous box is one leaf, complete in the feature space,
+because the split axes define the leaves and the whole axes define the features.</p>
+<p>On the BRIDGE path the leaf sees ONE rank’s numpy slab, which carries no chunk structure of its own, so there the
+default is the caller’s specification, or, with none, the same last-axis fallback this estimator applies to a
+materialized array – one policy function (<code class="xref py py-func docutils literal notranslate"><span class="pre">_partition_axes()</span></code>), one place it can be read. A caller who wants
+a specific partition in situ states <code class="docutils literal notranslate"><span class="pre">feature_axes</span></code>, which is shipped to the bridge verbatim.</p>
+</section>
+<section id="why-the-structural-default-is-the-compressing-one-and-the-other-is-refused">
+<h3>Why the structural default is the compressing one, and the other is refused<a class="headerlink" href="#why-the-structural-default-is-the-compressing-one-and-the-other-is-refused" title="Link to this heading">¶</a></h3>
+<p>For a gyrokinetic distribution split across MPI ranks by the three spatial axes, each rank holds a contiguous
+<code class="docutils literal notranslate"><span class="pre">(tor1,</span> <span class="pre">tor2,</span> <span class="pre">tor3)</span></code> box with the COMPLETE velocity space – so the SPLIT axes are the samples and the WHOLE
+axes are the features, which is exactly what the default reads. Which axes are the features therefore decides the
+whole regime, and the two choices behave oppositely. Measured on
+<code class="docutils literal notranslate"><span class="pre">(tor1,</span> <span class="pre">tor2,</span> <span class="pre">tor3,</span> <span class="pre">vpar,</span> <span class="pre">mu)</span> <span class="pre">=</span> <span class="pre">(512,</span> <span class="pre">128,</span> <span class="pre">64,</span> <span class="pre">128,</span> <span class="pre">8)</span></code>, a leaf summary being <code class="docutils literal notranslate"><span class="pre">(rank,</span> <span class="pre">d)</span> <span class="pre">+</span> <span class="pre">d</span></code> float64:</p>
+<ul class="simple">
+<li><p><strong>Layout A, features ``(vpar, mu)``</strong> – <code class="docutils literal notranslate"><span class="pre">d</span> <span class="pre">=</span> <span class="pre">1024</span></code>, fixed by the physics and INDEPENDENT of the rank count. A
+full-rank leaf summary is 8.0 MiB against a 4096 MiB slab at 8 ranks (511x) and a 512 MiB slab at 64 ranks
+(64x): it compresses at every rank count measured, so full local rank is viable and the merge is EXACT.</p></li>
+<li><p><strong>Layout B, features ``(tor1, tor2, tor3)``</strong> – the other partition of the same array, declared explicitly:
+<code class="docutils literal notranslate"><span class="pre">d</span></code> is the LOCAL box size and GROWS AS RANKS DECREASE, the opposite of the usual scaling intuition. At 8 ranks
+<code class="docutils literal notranslate"><span class="pre">d</span> <span class="pre">=</span> <span class="pre">524288</span></code> with <code class="docutils literal notranslate"><span class="pre">n_samples</span> <span class="pre">=</span> <span class="pre">1024</span></code> velocity cells, and the merged full-rank summary reaches rank 8199:
+32800 MiB against a distributed slab of 32768 MiB, i.e. 1.00x. No compression. (Sizing a leaf at the naive
+<code class="docutils literal notranslate"><span class="pre">r</span> <span class="pre">=</span> <span class="pre">d</span></code> rather than the true <code class="docutils literal notranslate"><span class="pre">min(n_block,</span> <span class="pre">d)</span> <span class="pre">=</span> <span class="pre">1024</span></code> yields the 2097156 MiB figure quoted elsewhere; either
+way the summary is not smaller than the data.)</p></li>
+</ul>
+<p>A summary that is not smaller than its input is refused by <code class="xref py py-meth docutils literal notranslate"><span class="pre">_check_summary_smaller_than_input()</span></code>, which names
+the measured reason and the remedy (<code class="docutils literal notranslate"><span class="pre">local_rank=R</span></code>, or the other axis partition). Under Layout B <code class="docutils literal notranslate"><span class="pre">local_rank</span></code>
+is therefore effectively mandatory and is documented as such. Under Layout A the default <code class="docutils literal notranslate"><span class="pre">local_rank=None</span></code> is
+the right answer.</p>
+</section>
+<section id="repository-constraints-honoured-here">
+<h3>Repository constraints honoured here<a class="headerlink" href="#repository-constraints-honoured-here" title="Link to this heading">¶</a></h3>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">ruff</span></code> line length is 120 and it applies to docstring prose and to <code class="docutils literal notranslate"><span class="pre">raise</span></code> literals too, so long messages are
+wrapped across lines.</p></li>
+<li><p>Zero new runtime dependencies: <code class="docutils literal notranslate"><span class="pre">dask</span></code> and <code class="docutils literal notranslate"><span class="pre">numpy</span></code> only. scipy and scikit-learn are used in the TESTS as
+reference implementations, never imported by <code class="docutils literal notranslate"><span class="pre">src/</span></code>.</p></li>
+<li><p>Refuse, do not approximate: every rejection names the offending condition AND the remedy.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">:param</span> <span class="pre">n_components:</span></code> Number of final public components, or <code class="docutils literal notranslate"><span class="pre">None</span></code> to keep all
+<code class="docutils literal notranslate"><span class="pre">min(n_samples,</span> <span class="pre">n_features)</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">:param</span> <span class="pre">whiten:</span></code> If <code class="docutils literal notranslate"><span class="pre">True</span></code>, scale <code class="docutils literal notranslate"><span class="pre">components_</span></code> after truncation so projected columns have unit variance.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">:param</span> <span class="pre">copy:</span></code> Accepted for scikit-learn API parity. It has NO effect: <code class="docutils literal notranslate"><span class="pre">fit</span></code> never mutates <code class="docutils literal notranslate"><span class="pre">X</span></code>, because
+every local PCA centers a fresh <code class="docutils literal notranslate"><span class="pre">float64</span></code> copy of its own block.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">:param</span> <span class="pre">batch_size:</span></code> Optional maximum rows per local-PCA leaf. <code class="docutils literal notranslate"><span class="pre">None</span></code> means one leaf per Dask row chunk. If
+set, each row chunk is split into leaves of at most this many rows before the local PCA. Merging is associative,
+so this only reshapes the tree and does not change the result above roundoff.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">:param</span> <span class="pre">local_rank:</span></code> Maximum rank of each leaf summary, or <code class="docutils literal notranslate"><span class="pre">None</span></code> for the full local rank
+<code class="docutils literal notranslate"><span class="pre">min(n_block,</span> <span class="pre">n_features)</span></code>. Optional, and <code class="docutils literal notranslate"><span class="pre">None</span></code> (full rank, exact) is the right default under Layout A.
+Under Layout B it is effectively MANDATORY: the feature dimension is the local spatial box, so a full-rank
+summary is not smaller than its input and <code class="xref py py-meth docutils literal notranslate"><span class="pre">_check_summary_smaller_than_input()</span></code> refuses it.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">:param</span> <span class="pre">axis_names:</span></code> Optional name per axis, positionally, used in messages and in the <code class="docutils literal notranslate"><span class="pre">feature_axes</span></code> /
+<code class="docutils literal notranslate"><span class="pre">sample_axes</span></code> lookup. <code class="docutils literal notranslate"><span class="pre">None</span></code> for 2-D input, or when the axes are to be classified by position alone.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">:param</span> <span class="pre">feature_axes:</span></code> Which axes are features, by name or position. <code class="docutils literal notranslate"><span class="pre">None</span></code> defaults to the axes the chunk
+layout leaves WHOLE (the axes complete on the rank that holds them), else to the last axis.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">:param</span> <span class="pre">sample_axes:</span></code> Which axes are samples, by name or position. <code class="docutils literal notranslate"><span class="pre">None</span></code> defaults to every axis that is
+not a feature. Give it only when the features do NOT cover the rest, because giving both partitions exactly.</p></li>
+</ul>
+<dl class="py method">
+<dt class="sig sig-object py" id="deisa.ray.MergeablePCA.fit">
+<span class="sig-name descname"><span class="pre">fit</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">X</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">y</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="deisa.ray.mergeable_pca.html#deisa.ray.mergeable_pca.MergeablePCA" title="deisa.ray.mergeable_pca.MergeablePCA"><span class="pre">MergeablePCA</span></a></span></span><a class="reference internal" href="_modules/deisa/ray/mergeable_pca.html#MergeablePCA.fit"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#deisa.ray.MergeablePCA.fit" title="Link to this definition">¶</a></dt>
+<dd><p>Fit the estimator and return <code class="docutils literal notranslate"><span class="pre">self</span></code>.</p>
+<p>Three paths, all ending in the SAME root state (<code class="docutils literal notranslate"><span class="pre">_summary_</span></code> plus the materialized public attributes), so
+“in-situ on the bridge” and “standalone on Dask” cannot drift apart:</p>
+<ul class="simple">
+<li><p>A <strong>delivered</strong> array (one carrying <code class="docutils literal notranslate"><span class="pre">_deisa_pca_summary</span></code>, i.e. the per-bridge dispatch view deisa-ray
+hands a callback when the local PCA ran on the MPI bridge) takes <code class="xref py py-meth docutils literal notranslate"><span class="pre">_fit_delivered()</span></code>. The merge tree
+over the per-bridge summaries has already run; this only adopts the root summary.</p></li>
+<li><p>A <strong>dask array</strong> is fitted through <code class="xref py py-meth docutils literal notranslate"><span class="pre">_fit_dask_delayed()</span></code> / <code class="xref py py-meth docutils literal notranslate"><span class="pre">_fit_dask()</span></code>.</p></li>
+<li><p>A <strong>numpy array</strong> takes the in-memory path, the single-leaf base case of the same tree.</p></li>
+</ul>
+<p>Input of any dimensionality is accepted under the axis policy described in this class’s docstring: the array is
+transposed so the feature axes come last, then reshaped to <code class="docutils literal notranslate"><span class="pre">(n_samples,</span> <span class="pre">n_features)</span></code> before anything else
+happens.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">:param</span> <span class="pre">X:</span></code> Array of <code class="docutils literal notranslate"><span class="pre">n_samples</span> <span class="pre">*</span> <span class="pre">n_features</span></code> values, dask or numpy, 2-D or more. For more than two
+dimensions, <code class="docutils literal notranslate"><span class="pre">axis_names</span></code> / <code class="docutils literal notranslate"><span class="pre">feature_axes</span></code> / <code class="docutils literal notranslate"><span class="pre">sample_axes</span></code> say which axes are which.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">:param</span> <span class="pre">y:</span></code> Accepted and ignored, for scikit-learn parity.</p></li>
+</ul>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="deisa.ray.MergeablePCA.fit_transform">
+<span class="sig-name descname"><span class="pre">fit_transform</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">X</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">y</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/deisa/ray/mergeable_pca.html#MergeablePCA.fit_transform"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#deisa.ray.MergeablePCA.fit_transform" title="Link to this definition">¶</a></dt>
+<dd><p>Fit, then project <code class="docutils literal notranslate"><span class="pre">X</span></code> onto the components. Returns the projection, not the estimator.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">:param</span> <span class="pre">X:</span></code> Array accepted by <a class="reference internal" href="#deisa.ray.MergeablePCA.fit" title="deisa.ray.MergeablePCA.fit"><code class="xref py py-meth docutils literal notranslate"><span class="pre">fit()</span></code></a> (2-D, or more dimensions under the axis policy), dask or numpy.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">:param</span> <span class="pre">y:</span></code> Accepted and ignored, for scikit-learn parity.</p></li>
+</ul>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="deisa.ray.MergeablePCA.inverse_transform">
+<span class="sig-name descname"><span class="pre">inverse_transform</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">Z</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/deisa/ray/mergeable_pca.html#MergeablePCA.inverse_transform"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#deisa.ray.MergeablePCA.inverse_transform" title="Link to this definition">¶</a></dt>
+<dd><p>Map projected data back to the original feature space: <code class="docutils literal notranslate"><span class="pre">X_hat</span> <span class="pre">=</span> <span class="pre">Z</span> <span class="pre">&#64;</span> <span class="pre">components_</span> <span class="pre">+</span> <span class="pre">mean_</span></code>.</p>
+<p>Exact on the retained subspace only; the discarded directions cannot be recovered.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">:param</span> <span class="pre">Z:</span></code> 2-D <code class="docutils literal notranslate"><span class="pre">(n_samples,</span> <span class="pre">n_components_)</span></code> array, dask or numpy.</p></li>
+</ul>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="deisa.ray.MergeablePCA.transform">
+<span class="sig-name descname"><span class="pre">transform</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">X</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/deisa/ray/mergeable_pca.html#MergeablePCA.transform"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#deisa.ray.MergeablePCA.transform" title="Link to this definition">¶</a></dt>
+<dd><p>Project <code class="docutils literal notranslate"><span class="pre">X</span></code> onto the fitted components, honoring <code class="docutils literal notranslate"><span class="pre">whiten</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">Z</span> <span class="pre">=</span> <span class="pre">(X</span> <span class="pre">-</span> <span class="pre">mean_)</span> <span class="pre">&#64;</span> <span class="pre">components_.T</span></code>, i.e. centered by the pooled mean first. With <code class="docutils literal notranslate"><span class="pre">whiten=True</span></code> the
+components already carry the <code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">/</span> <span class="pre">sqrt(explained_variance)</span></code> scale, so the columns come out with unit sample
+variance; this is scikit-learn’s formulation, expressed as one matrix product so Dask fuses it into the graph.</p>
+<p><code class="docutils literal notranslate"><span class="pre">X</span></code> goes through the SAME axis policy as <code class="docutils literal notranslate"><span class="pre">fit</span></code>, so a caller can project a 5-D field with the axis names
+they fitted with. Only the feature dimension has to match the fitted one: the sample axes may be anything, as
+usual for a projection.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">:param</span> <span class="pre">X:</span></code> Array matching <code class="docutils literal notranslate"><span class="pre">n_features_in_</span></code>, dask or numpy, 2-D or more under the same axis policy as fit.</p></li>
+</ul>
+</dd></dl>
+
+</section>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="deisa.ray.PCASummary">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">deisa.ray.</span></span><span class="sig-name descname"><span class="pre">PCASummary</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">n_samples</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mean</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">components</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">singular_values</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/deisa/ray/mergeable_pca.html#PCASummary"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#deisa.ray.PCASummary" title="Link to this definition">¶</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Exact mergeable PCA state of a set of samples.</p>
+<p>The fields are named after what they hold. <code class="docutils literal notranslate"><span class="pre">n_samples</span></code> is a count; <code class="docutils literal notranslate"><span class="pre">mean</span></code> is the pooled feature-wise mean;
+<code class="docutils literal notranslate"><span class="pre">components</span></code> holds the principal axes as ROWS (the right singular vectors, i.e. <code class="docutils literal notranslate"><span class="pre">Vh</span></code> of
+<code class="docutils literal notranslate"><span class="pre">numpy.linalg.svd</span></code>, so that <code class="docutils literal notranslate"><span class="pre">components.T</span> <span class="pre">&#64;</span> <span class="pre">components</span> <span class="pre">==</span> <span class="pre">I</span></code>); <code class="docutils literal notranslate"><span class="pre">singular_values</span></code> holds the singular values
+of the centered data, in descending order.</p>
+<p>The mergeable form is <code class="docutils literal notranslate"><span class="pre">A</span> <span class="pre">=</span> <span class="pre">singular_values[:,</span> <span class="pre">None]</span> <span class="pre">*</span> <span class="pre">components</span></code>: merging stacks those products, so a
+summary carries the scatter matrix of its samples without carrying a single sample.</p>
+<p>Equality is deliberately not generated: the array fields would make <code class="docutils literal notranslate"><span class="pre">==</span></code> ambiguous (elementwise array), which
+is a classic source of silent bugs in merge code. Compare fields, or use <code class="docutils literal notranslate"><span class="pre">np.allclose</span></code>.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">:param</span> <span class="pre">n_samples:</span></code> Number of samples represented, always &gt;= 1.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">:param</span> <span class="pre">mean:</span></code> Pooled mean, <code class="docutils literal notranslate"><span class="pre">float64</span></code> of shape <code class="docutils literal notranslate"><span class="pre">(d,)</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">:param</span> <span class="pre">components:</span></code> Principal axes as rows, <code class="docutils literal notranslate"><span class="pre">float64</span></code> of shape <code class="docutils literal notranslate"><span class="pre">(rank,</span> <span class="pre">d)</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">:param</span> <span class="pre">singular_values:</span></code> Singular values of the centered samples, <code class="docutils literal notranslate"><span class="pre">float64</span></code> of shape <code class="docutils literal notranslate"><span class="pre">(rank,)</span></code>.</p></li>
+</ul>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="deisa.ray.PCASummary.components">
+<span class="sig-name descname"><span class="pre">components</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">ndarray</span></span><a class="headerlink" href="#deisa.ray.PCASummary.components" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="deisa.ray.PCASummary.mean">
+<span class="sig-name descname"><span class="pre">mean</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">ndarray</span></span><a class="headerlink" href="#deisa.ray.PCASummary.mean" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="deisa.ray.PCASummary.n_samples">
+<span class="sig-name descname"><span class="pre">n_samples</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">int</span></span><a class="headerlink" href="#deisa.ray.PCASummary.n_samples" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="deisa.ray.PCASummary.rank">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">rank</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">int</span></span><a class="headerlink" href="#deisa.ray.PCASummary.rank" title="Link to this definition">¶</a></dt>
+<dd><p>Rank of the summary, i.e. how many singular values/components it retains.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="deisa.ray.PCASummary.singular_values">
+<span class="sig-name descname"><span class="pre">singular_values</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">ndarray</span></span><a class="headerlink" href="#deisa.ray.PCASummary.singular_values" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="deisa.ray.Timestep">
+<span class="sig-prename descclassname"><span class="pre">deisa.ray.</span></span><span class="sig-name descname"><span class="pre">Timestep</span></span><a class="headerlink" href="#deisa.ray.Timestep" title="Link to this definition">¶</a></dt>
+<dd><p>alias of <code class="xref py py-class docutils literal notranslate"><span class="pre">Hashable</span></code></p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="deisa.ray.local_pca">
+<span class="sig-prename descclassname"><span class="pre">deisa.ray.</span></span><span class="sig-name descname"><span class="pre">local_pca</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">block</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rank</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="deisa.ray.mergeable_pca.html#deisa.ray.mergeable_pca.PCASummary" title="deisa.ray.mergeable_pca.PCASummary"><span class="pre">PCASummary</span></a></span></span><a class="reference internal" href="_modules/deisa/ray/mergeable_pca.html#local_pca"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#deisa.ray.local_pca" title="Link to this definition">¶</a></dt>
+<dd><p>Summarize one data block: center it, take its SVD, and keep the leading <code class="docutils literal notranslate"><span class="pre">rank</span></code> directions.</p>
+<p><code class="docutils literal notranslate"><span class="pre">rank=None</span></code> keeps the full local rank <code class="docutils literal notranslate"><span class="pre">min(n_block,</span> <span class="pre">d)</span></code>. Truncating to <code class="docutils literal notranslate"><span class="pre">rank</span> <span class="pre">=</span> <span class="pre">R</span></code> shrinks the summary (and
+therefore what has to cross the bridge boundary) at the cost of discarding variance that the merge cannot
+recover; see this module’s docstring for the rank law.</p>
+<p>The block is never mutated: it is cast to <code class="docutils literal notranslate"><span class="pre">float64</span></code> if needed and centering allocates a fresh array.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">:param</span> <span class="pre">block:</span></code> 2-D <code class="docutils literal notranslate"><span class="pre">(n_samples,</span> <span class="pre">n_features)</span></code> block of one rank’s data.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">:param</span> <span class="pre">rank:</span></code> Maximum retained rank, or <code class="docutils literal notranslate"><span class="pre">None</span></code> for the full local rank <code class="docutils literal notranslate"><span class="pre">min(n_samples,</span> <span class="pre">n_features)</span></code>.</p></li>
+<li><p>Raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> if <code class="docutils literal notranslate"><span class="pre">block</span></code> is not 2-D, has zero rows, or <code class="docutils literal notranslate"><span class="pre">rank</span></code> is not <code class="docutils literal notranslate"><span class="pre">None</span></code> or a positive
+integer.</p></li>
+</ul>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="deisa.ray.local_pca_from_chunk">
+<span class="sig-prename descclassname"><span class="pre">deisa.ray.</span></span><span class="sig-name descname"><span class="pre">local_pca_from_chunk</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">chunk</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rank</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">axis_names</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Sequence</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">feature_axes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sample_axes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="deisa.ray.mergeable_pca.html#deisa.ray.mergeable_pca.PCASummary" title="deisa.ray.mergeable_pca.PCASummary"><span class="pre">PCASummary</span></a></span></span><a class="reference internal" href="_modules/deisa/ray/mergeable_pca.html#local_pca_from_chunk"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#deisa.ray.local_pca_from_chunk" title="Link to this definition">¶</a></dt>
+<dd><p>Summarize ONE bridge-local chunk under the estimator’s axis policy. The bridge branch’s callable.</p>
+<p>Why this exists next to <a class="reference internal" href="#deisa.ray.local_pca" title="deisa.ray.local_pca"><code class="xref py py-func docutils literal notranslate"><span class="pre">local_pca()</span></code></a>: the bridge hands a numpy chunk, not a Dask array, so the axis policy
+that turns a multi-dimensional field into <code class="docutils literal notranslate"><span class="pre">(n_samples,</span> <span class="pre">n_features)</span></code> has to be applied to numpy. Routing BOTH
+sides through this one function is what makes “bridge-side == standalone” testable rather than merely asserted:
+the bridge calls this, the estimator’s own leaf calls <a class="reference internal" href="#deisa.ray.local_pca" title="deisa.ray.local_pca"><code class="xref py py-func docutils literal notranslate"><span class="pre">local_pca()</span></code></a> on the already-flattened block, and both
+bottom out in the identical SVD-and-mean code with no second implementation to drift. The axis CLASSIFICATION is
+shared too – <code class="xref py py-func docutils literal notranslate"><span class="pre">_partition_axes()</span></code>, the same function <code class="xref py py-meth docutils literal notranslate"><span class="pre">MergeablePCA._as_2d()</span></code> calls – with one difference
+that is a property of the input, not of the policy: a bridge chunk is one rank’s numpy slab and has no chunk
+structure to read, so the default here is the caller’s <code class="docutils literal notranslate"><span class="pre">feature_axes</span></code> or the last-axis fallback, exactly as the
+estimator resolves a materialized array.</p>
+<p>A 2-D chunk takes the identical path <a class="reference internal" href="#deisa.ray.local_pca" title="deisa.ray.local_pca"><code class="xref py py-func docutils literal notranslate"><span class="pre">local_pca()</span></code></a> takes, because the policy leaves it untouched. Every
+per-bridge summary must span the same <code class="docutils literal notranslate"><span class="pre">d</span></code> for the merge to stack them: this function cannot detect that the
+feature dimension was split across ranks (a numpy chunk carries no chunk structure), so a summary over only
+part of the features is rejected later by <a class="reference internal" href="#deisa.ray.merge_pca" title="deisa.ray.merge_pca"><code class="xref py py-func docutils literal notranslate"><span class="pre">merge_pca()</span></code></a> as a feature-dimension mismatch rather than being
+silently combined.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">:param</span> <span class="pre">chunk:</span></code> This bridge’s numpy chunk, of any dimensionality.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">:param</span> <span class="pre">rank:</span></code> Maximum retained rank, or <code class="docutils literal notranslate"><span class="pre">None</span></code> for the full local rank <code class="docutils literal notranslate"><span class="pre">min(n_samples,</span> <span class="pre">n_features)</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">:param</span> <span class="pre">axis_names:</span></code> One name per axis of the registered array, or <code class="docutils literal notranslate"><span class="pre">None</span></code> to classify by position.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">:param</span> <span class="pre">feature_axes:</span></code> Which axes are features, by name or position, or <code class="docutils literal notranslate"><span class="pre">None</span></code> for the default policy.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">:param</span> <span class="pre">sample_axes:</span></code> Which axes are samples, by name or position, or <code class="docutils literal notranslate"><span class="pre">None</span></code> for every non-feature axis.</p></li>
+</ul>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="deisa.ray.merge_pca">
+<span class="sig-prename descclassname"><span class="pre">deisa.ray.</span></span><span class="sig-name descname"><span class="pre">merge_pca</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">a</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="deisa.ray.mergeable_pca.html#deisa.ray.mergeable_pca.PCASummary" title="deisa.ray.mergeable_pca.PCASummary"><span class="pre">PCASummary</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">b</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="deisa.ray.mergeable_pca.html#deisa.ray.mergeable_pca.PCASummary" title="deisa.ray.mergeable_pca.PCASummary"><span class="pre">PCASummary</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="deisa.ray.mergeable_pca.html#deisa.ray.mergeable_pca.PCASummary" title="deisa.ray.mergeable_pca.PCASummary"><span class="pre">PCASummary</span></a></span></span><a class="reference internal" href="_modules/deisa/ray/mergeable_pca.html#merge_pca"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#deisa.ray.merge_pca" title="Link to this definition">¶</a></dt>
+<dd><p>Merge two summaries of disjoint sample sets into the exact summary of their union.</p>
+<p>This is the classical merge, stated once so the code and the citation cannot drift apart:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">A</span> <span class="pre">=</span> <span class="pre">a.singular_values[:,</span> <span class="pre">None]</span> <span class="pre">*</span> <span class="pre">a.components</span></code> and likewise <code class="docutils literal notranslate"><span class="pre">B</span></code>, so <code class="docutils literal notranslate"><span class="pre">A.T</span> <span class="pre">&#64;</span> <span class="pre">A</span></code> is the centered scatter
+matrix of <code class="docutils literal notranslate"><span class="pre">a</span></code>’s samples and <code class="docutils literal notranslate"><span class="pre">B.T</span> <span class="pre">&#64;</span> <span class="pre">B</span></code> that of <code class="docutils literal notranslate"><span class="pre">b</span></code>’s.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">correction</span> <span class="pre">=</span> <span class="pre">sqrt(n_a</span> <span class="pre">*</span> <span class="pre">n_b</span> <span class="pre">/</span> <span class="pre">(n_a</span> <span class="pre">+</span> <span class="pre">n_b))</span> <span class="pre">*</span> <span class="pre">(a.mean</span> <span class="pre">-</span> <span class="pre">b.mean)</span></code> is the between-block mean-correction term of
+the Chan-Golub-LeVeque (1979) scatter merge, <code class="docutils literal notranslate"><span class="pre">(n_a</span> <span class="pre">*</span> <span class="pre">n_b</span> <span class="pre">/</span> <span class="pre">(n_a</span> <span class="pre">+</span> <span class="pre">n_b))</span> <span class="pre">*</span> <span class="pre">delta</span> <span class="pre">*</span> <span class="pre">delta.T</span></code> with
+<code class="docutils literal notranslate"><span class="pre">delta</span> <span class="pre">=</span> <span class="pre">mean_a</span> <span class="pre">-</span> <span class="pre">mean_b</span></code>. It is what makes the merge exact; dropping it silently biases every merge that
+sees blocks with different means.</p></li>
+<li><p>Stacking <code class="docutils literal notranslate"><span class="pre">A</span></code>, <code class="docutils literal notranslate"><span class="pre">B</span></code> and <code class="docutils literal notranslate"><span class="pre">correction</span></code> into <code class="docutils literal notranslate"><span class="pre">compact</span></code> gives <code class="docutils literal notranslate"><span class="pre">compact.T</span> <span class="pre">&#64;</span> <span class="pre">compact</span></code> equal to the pooled
+centered scatter matrix, so the SVD of <code class="docutils literal notranslate"><span class="pre">compact</span></code> yields the pooled singular values and principal axes.</p></li>
+</ul>
+<p>Associativity holds up to roundoff, which is what justifies the balanced tree of <a class="reference internal" href="#deisa.ray.merge_tree" title="deisa.ray.merge_tree"><code class="xref py py-func docutils literal notranslate"><span class="pre">merge_tree()</span></code></a>.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">:param</span> <span class="pre">a:</span></code> Summary of the first (disjoint) sample set.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">:param</span> <span class="pre">b:</span></code> Summary of the second (disjoint) sample set.</p></li>
+<li><p>Raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> if either summary has <code class="docutils literal notranslate"><span class="pre">n_samples</span> <span class="pre">&lt;</span> <span class="pre">1</span></code> or if the two summaries describe different
+feature dimensions.</p></li>
+</ul>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="deisa.ray.merge_tree">
+<span class="sig-prename descclassname"><span class="pre">deisa.ray.</span></span><span class="sig-name descname"><span class="pre">merge_tree</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">summaries</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Sequence</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="deisa.ray.mergeable_pca.html#deisa.ray.mergeable_pca.PCASummary" title="deisa.ray.mergeable_pca.PCASummary"><span class="pre">PCASummary</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="deisa.ray.mergeable_pca.html#deisa.ray.mergeable_pca.PCASummary" title="deisa.ray.mergeable_pca.PCASummary"><span class="pre">PCASummary</span></a></span></span><a class="reference internal" href="_modules/deisa/ray/mergeable_pca.html#merge_tree"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#deisa.ray.merge_tree" title="Link to this definition">¶</a></dt>
+<dd><p>Reduce summaries with a balanced pairwise tree, the reduction shape of Iwen &amp; Ong (arXiv:1601.07010, Algorithm 1).</p>
+<p>Each level merges neighbours pairwise; an odd level carries its last summary up unchanged to the next level, so
+the tree stays balanced instead of degenerating into a chain. A single summary is returned as-is (base case) and
+an empty input is refused.</p>
+<p>The tree is safe because <a class="reference internal" href="#deisa.ray.merge_pca" title="deisa.ray.merge_pca"><code class="xref py py-func docutils literal notranslate"><span class="pre">merge_pca()</span></code></a> is associative: any grouping of the same summaries gives the same
+singular values up to roundoff, so the balanced shape is a cost decision, not a correctness one.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">:param</span> <span class="pre">summaries:</span></code> Sequence of at least one summary, over disjoint sample sets with one feature dimension.</p></li>
+<li><p>Raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> if the sequence is empty.</p></li>
+</ul>
 </dd></dl>
 
 </section>
@@ -676,7 +1145,12 @@ Bridges retrieve them collectively with
 <li><a class="reference internal" href="#submodules">Submodules</a></li>
 <li><a class="reference internal" href="#module-deisa.ray">Module contents</a><ul>
 <li><a class="reference internal" href="#deisa.ray.Bridge"><code class="docutils literal notranslate"><span class="pre">Bridge</span></code></a><ul>
+<li><a class="reference internal" href="#deisa.ray.Bridge.bridge_id"><code class="docutils literal notranslate"><span class="pre">Bridge.bridge_id</span></code></a></li>
+<li><a class="reference internal" href="#deisa.ray.Bridge.arrays_metadata"><code class="docutils literal notranslate"><span class="pre">Bridge.arrays_metadata</span></code></a></li>
+<li><a class="reference internal" href="#deisa.ray.Bridge.comm"><code class="docutils literal notranslate"><span class="pre">Bridge.comm</span></code></a></li>
 <li><a class="reference internal" href="#deisa.ray.Bridge.node_id"><code class="docutils literal notranslate"><span class="pre">Bridge.node_id</span></code></a></li>
+<li><a class="reference internal" href="#deisa.ray.Bridge.node_actor"><code class="docutils literal notranslate"><span class="pre">Bridge.node_actor</span></code></a></li>
+<li><a class="reference internal" href="#deisa.ray.Bridge.head_actor"><code class="docutils literal notranslate"><span class="pre">Bridge.head_actor</span></code></a></li>
 <li><a class="reference internal" href="#deisa.ray.Bridge.close"><code class="docutils literal notranslate"><span class="pre">Bridge.close()</span></code></a></li>
 <li><a class="reference internal" href="#deisa.ray.Bridge.get"><code class="docutils literal notranslate"><span class="pre">Bridge.get()</span></code></a></li>
 <li><a class="reference internal" href="#deisa.ray.Bridge.send"><code class="docutils literal notranslate"><span class="pre">Bridge.send()</span></code></a></li>
@@ -689,6 +1163,26 @@ Bridges retrieve them collectively with
 <li><a class="reference internal" href="#deisa.ray.Deisa.set"><code class="docutils literal notranslate"><span class="pre">Deisa.set()</span></code></a></li>
 </ul>
 </li>
+<li><a class="reference internal" href="#deisa.ray.MergeablePCA"><code class="docutils literal notranslate"><span class="pre">MergeablePCA</span></code></a><ul>
+<li><a class="reference internal" href="#deisa.ray.MergeablePCA.fit"><code class="docutils literal notranslate"><span class="pre">MergeablePCA.fit()</span></code></a></li>
+<li><a class="reference internal" href="#deisa.ray.MergeablePCA.fit_transform"><code class="docutils literal notranslate"><span class="pre">MergeablePCA.fit_transform()</span></code></a></li>
+<li><a class="reference internal" href="#deisa.ray.MergeablePCA.inverse_transform"><code class="docutils literal notranslate"><span class="pre">MergeablePCA.inverse_transform()</span></code></a></li>
+<li><a class="reference internal" href="#deisa.ray.MergeablePCA.transform"><code class="docutils literal notranslate"><span class="pre">MergeablePCA.transform()</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#deisa.ray.PCASummary"><code class="docutils literal notranslate"><span class="pre">PCASummary</span></code></a><ul>
+<li><a class="reference internal" href="#deisa.ray.PCASummary.components"><code class="docutils literal notranslate"><span class="pre">PCASummary.components</span></code></a></li>
+<li><a class="reference internal" href="#deisa.ray.PCASummary.mean"><code class="docutils literal notranslate"><span class="pre">PCASummary.mean</span></code></a></li>
+<li><a class="reference internal" href="#deisa.ray.PCASummary.n_samples"><code class="docutils literal notranslate"><span class="pre">PCASummary.n_samples</span></code></a></li>
+<li><a class="reference internal" href="#deisa.ray.PCASummary.rank"><code class="docutils literal notranslate"><span class="pre">PCASummary.rank</span></code></a></li>
+<li><a class="reference internal" href="#deisa.ray.PCASummary.singular_values"><code class="docutils literal notranslate"><span class="pre">PCASummary.singular_values</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#deisa.ray.Timestep"><code class="docutils literal notranslate"><span class="pre">Timestep</span></code></a></li>
+<li><a class="reference internal" href="#deisa.ray.local_pca"><code class="docutils literal notranslate"><span class="pre">local_pca()</span></code></a></li>
+<li><a class="reference internal" href="#deisa.ray.local_pca_from_chunk"><code class="docutils literal notranslate"><span class="pre">local_pca_from_chunk()</span></code></a></li>
+<li><a class="reference internal" href="#deisa.ray.merge_pca"><code class="docutils literal notranslate"><span class="pre">merge_pca()</span></code></a></li>
+<li><a class="reference internal" href="#deisa.ray.merge_tree"><code class="docutils literal notranslate"><span class="pre">merge_tree()</span></code></a></li>
 </ul>
 </li>
 </ul>

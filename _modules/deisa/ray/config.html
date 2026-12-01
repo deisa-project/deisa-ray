@@ -203,6 +203,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../deisa.ray.config.html">deisa.ray.config module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../deisa.ray.errors.html">deisa.ray.errors module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../deisa.ray.head_node.html">deisa.ray.head_node module</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../deisa.ray.mergeable_pca.html">deisa.ray.mergeable_pca module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../deisa.ray.scheduling_actor.html">deisa.ray.scheduling_actor module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../deisa.ray.types.html">deisa.ray.types module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../deisa.ray.utils.html">deisa.ray.utils module</a></li>
@@ -243,19 +244,27 @@
         </div>
         <article role="main" id="furo-main-content">
           <h1>Source code for deisa.ray.config</h1><div class="highlight"><pre>
-<span></span><span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
+<span></span><span class="sd">"""Runtime configuration flags read from environment variables.</span>
+
+<span class="sd">The only flag currently defined is ``DEISA_DISTRIBUTED_SCHEDULING``, which</span>
+<span class="sd">selects the distributed Dask scheduler implemented in</span>
+<span class="sd">:mod:`deisa.ray._scheduler`. The environment is read once when a</span>
+<span class="sd">:class:`~deisa.ray.window_handler.Deisa` instance is constructed.</span>
+<span class="sd">"""</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">deisa.ray.errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">ConfigError</span>
 
-<span class="n">DEISA_DISTRIBUTED_SCHEDULING_ENV</span> <span class="o">=</span> <span class="s2">&quot;DEISA_DISTRIBUTED_SCHEDULING&quot;</span>
+<span class="n">DEISA_DISTRIBUTED_SCHEDULING_ENV</span> <span class="o">=</span> <span class="s2">"DEISA_DISTRIBUTED_SCHEDULING"</span>
 
 
 <div class="viewcode-block" id="distributed_scheduling_enabled_from_env">
 <a class="viewcode-back" href="../../../deisa.ray.config.html#deisa.ray.config.distributed_scheduling_enabled_from_env">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">distributed_scheduling_enabled_from_env</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Read distributed scheduling from the process environment.</span>
 
 <span class="sd">    Returns</span>
@@ -274,17 +283,17 @@
 <span class="sd">    ``DEISA_DISTRIBUTED_SCHEDULING`` accepts common boolean shell values:</span>
 <span class="sd">    ``1``, ``true``, ``yes``, and ``on`` enable the feature, while unset,</span>
 <span class="sd">    empty, ``0``, ``false``, ``no``, and ``off`` disable it.</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    """</span>
     <span class="n">raw_value</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">DEISA_DISTRIBUTED_SCHEDULING_ENV</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">raw_value</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">return</span> <span class="kc">False</span>
 
     <span class="n">value</span> <span class="o">=</span> <span class="n">raw_value</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
-    <span class="k">if</span> <span class="n">value</span> <span class="ow">in</span> <span class="p">{</span><span class="s2">&quot;&quot;</span><span class="p">,</span> <span class="s2">&quot;0&quot;</span><span class="p">,</span> <span class="s2">&quot;false&quot;</span><span class="p">,</span> <span class="s2">&quot;no&quot;</span><span class="p">,</span> <span class="s2">&quot;off&quot;</span><span class="p">}:</span>
+    <span class="k">if</span> <span class="n">value</span> <span class="ow">in</span> <span class="p">{</span><span class="s2">""</span><span class="p">,</span> <span class="s2">"0"</span><span class="p">,</span> <span class="s2">"false"</span><span class="p">,</span> <span class="s2">"no"</span><span class="p">,</span> <span class="s2">"off"</span><span class="p">}:</span>
         <span class="k">return</span> <span class="kc">False</span>
-    <span class="k">if</span> <span class="n">value</span> <span class="ow">in</span> <span class="p">{</span><span class="s2">&quot;1&quot;</span><span class="p">,</span> <span class="s2">&quot;true&quot;</span><span class="p">,</span> <span class="s2">&quot;yes&quot;</span><span class="p">,</span> <span class="s2">&quot;on&quot;</span><span class="p">}:</span>
+    <span class="k">if</span> <span class="n">value</span> <span class="ow">in</span> <span class="p">{</span><span class="s2">"1"</span><span class="p">,</span> <span class="s2">"true"</span><span class="p">,</span> <span class="s2">"yes"</span><span class="p">,</span> <span class="s2">"on"</span><span class="p">}:</span>
         <span class="k">return</span> <span class="kc">True</span>
-    <span class="k">raise</span> <span class="n">ConfigError</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">DEISA_DISTRIBUTED_SCHEDULING_ENV</span><span class="si">}</span><span class="s2"> must be one of 1/0, true/false, yes/no, or on/off&quot;</span><span class="p">)</span></div>
+    <span class="k">raise</span> <span class="n">ConfigError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">DEISA_DISTRIBUTED_SCHEDULING_ENV</span><span class="si">}</span><span class="s2"> must be one of 1/0, true/false, yes/no, or on/off"</span><span class="p">)</span></div>
 
 </pre></div>
         </article>

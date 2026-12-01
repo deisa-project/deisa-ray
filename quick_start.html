@@ -204,6 +204,7 @@
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.config.html">deisa.ray.config module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.errors.html">deisa.ray.errors module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.head_node.html">deisa.ray.head_node module</a></li>
+<li class="toctree-l2"><a class="reference internal" href="deisa.ray.mergeable_pca.html">deisa.ray.mergeable_pca module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.scheduling_actor.html">deisa.ray.scheduling_actor module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.types.html">deisa.ray.types module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.utils.html">deisa.ray.utils module</a></li>
@@ -256,6 +257,13 @@ simulations stream data into Python analytics while keeping computation close to
 where the data is produced. Dask builds task graphs from your analysis code, and
 Ray runs those tasks across the cluster. The result is fast, asynchronous
 analytics with minimal network transfer.</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>Do not install or use the <code class="docutils literal notranslate"><span class="pre">distributed</span></code> library (<code class="docutils literal notranslate"><span class="pre">dask.distributed</span></code>)
+alongside deisa-ray. DEISA installs its own Dask-on-Ray scheduler, and the
+two are not compatible. Install plain <code class="docutils literal notranslate"><span class="pre">dask</span></code> (as pulled in by
+<code class="docutils literal notranslate"><span class="pre">deisa-ray</span></code>), not <code class="docutils literal notranslate"><span class="pre">distributed</span></code>.</p>
+</div>
 <section id="assumptions-and-model">
 <h2>Assumptions and model<a class="headerlink" href="#assumptions-and-model" title="Link to this heading">¶</a></h2>
 <section id="simulation-side">
@@ -276,7 +284,7 @@ happen before any send for timestep <em>j &gt; i</em>.</p></li>
 <ul class="simple">
 <li><p>You instantiate a <code class="docutils literal notranslate"><span class="pre">Deisa</span></code> object which handles the coupling with the simulation bridges.</p></li>
 <li><p>You define analytics callbacks that operate on arrays sent by the simulation.</p></li>
-<li><p>Callback arguments are lists of <code class="docutils literal notranslate"><span class="pre">DeisaArray</span></code> objects (a Dask Array with a <code class="docutils literal notranslate"><span class="pre">.t</span></code> attribute). The MAX length of the list is the window “size” of arrays needed to perform the analytics.</p></li>
+<li><p>Callback arguments are lists of <code class="docutils literal notranslate"><span class="pre">DeisaArray</span></code> objects (a Dask Array with <code class="docutils literal notranslate"><span class="pre">.t</span></code> and the equivalent <code class="docutils literal notranslate"><span class="pre">.timestep</span></code>). The MAX length of the list is the window “size” of arrays needed to perform the analytics.</p></li>
 <li><p>The array name in <code class="docutils literal notranslate"><span class="pre">Window</span></code> must match the bridge metadata name, otherwise the callback will not run for that array.</p></li>
 </ul>
 </section>
@@ -298,7 +306,7 @@ similar.</p></li>
 <p>The first step is to start the ray cluster manually: start a Ray head node on the analytics host, then join the simulation nodes.
 For example (often launched via Slurm):</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>ray<span class="w"> </span>start<span class="w"> </span>--head<span class="w"> </span>--address<span class="w"> </span>&lt;head-node-address&gt;<span class="w"> </span><span class="c1"># on the head node (just once)</span>
-mpirun<span class="w"> </span>-hostfile<span class="w"> </span>&lt;hostfile&gt;<span class="w"> </span>-n<span class="w"> </span>&lt;num-simulation-nodes&gt;<span class="w"> </span>bash<span class="w"> </span>-c<span class="w"> </span><span class="s2">&quot;ray start --address &lt;head-node-address&gt;&quot;</span><span class="w"> </span><span class="c1"># one call per each simulation node</span>
+mpirun<span class="w"> </span>-hostfile<span class="w"> </span>&lt;hostfile&gt;<span class="w"> </span>-n<span class="w"> </span>&lt;num-simulation-nodes&gt;<span class="w"> </span>bash<span class="w"> </span>-c<span class="w"> </span><span class="s2">"ray start --address &lt;head-node-address&gt;"</span><span class="w"> </span><span class="c1"># one call per each simulation node</span>
 </pre></div>
 </div>
 </section>
@@ -313,6 +321,16 @@ mpirun<span class="w"> </span>-hostfile<span class="w"> </span>&lt;hostfile&gt;<
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>mpirun<span class="w"> </span>-hostfile<span class="w"> </span>&lt;hostfile&gt;<span class="w"> </span>-n<span class="w"> </span>&lt;num-simulation-nodes&gt;<span class="w"> </span>python<span class="w"> </span>simulation.py
 </pre></div>
 </div>
+</section>
+<section id="scheduler-selection">
+<h3>Scheduler selection<a class="headerlink" href="#scheduler-selection" title="Link to this heading">¶</a></h3>
+<p>Analytics Dask graphs run on Ray by default. Setting
+<code class="docutils literal notranslate"><span class="pre">DEISA_DISTRIBUTED_SCHEDULING=1</span></code> (also accepted: <code class="docutils literal notranslate"><span class="pre">true</span></code>, <code class="docutils literal notranslate"><span class="pre">yes</span></code>, <code class="docutils literal notranslate"><span class="pre">on</span></code>)
+enables the experimental scheduler that partitions each graph across the
+per-node scheduling actors. Unset it, or set <code class="docutils literal notranslate"><span class="pre">0</span></code>/<code class="docutils literal notranslate"><span class="pre">false</span></code>/<code class="docutils literal notranslate"><span class="pre">no</span></code>/<code class="docutils literal notranslate"><span class="pre">off</span></code>, to
+use the default Dask-on-Ray scheduler.</p>
+<p>Ray connection attempts prefer an explicit address from <code class="docutils literal notranslate"><span class="pre">DEISA_RAY_ADDRESS</span></code>,
+then <code class="docutils literal notranslate"><span class="pre">RAY_ADDRESS</span></code>, and fall back to <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>.</p>
 </section>
 </section>
 <section id="example-snippets">
@@ -330,16 +348,16 @@ mpirun<span class="w"> </span>-hostfile<span class="w"> </span>&lt;hostfile&gt;<
 <span class="n">rank</span> <span class="o">=</span> <span class="n">comm</span><span class="o">.</span><span class="n">Get_rank</span><span class="p">()</span>
 
 
-<span class="c1"># descriptio of arrays being shared</span>
+<span class="c1"># description of the arrays being shared</span>
 <span class="n">arrays_md</span> <span class="o">=</span> <span class="p">{</span>
     <span class="c1"># name of the array - must match the name used in the analytics callback!</span>
-    <span class="s2">&quot;temperature&quot;</span><span class="p">:</span> <span class="p">{</span>
+    <span class="s2">"temperature"</span><span class="p">:</span> <span class="p">{</span>
         <span class="c1"># shape of the full distributed array</span>
-        <span class="s2">&quot;global_shape&quot;</span><span class="p">:</span> <span class="p">(</span><span class="mi">64</span><span class="p">,</span> <span class="mi">64</span><span class="o">*</span><span class="n">size</span><span class="p">),</span>
+        <span class="s2">"global_shape"</span><span class="p">:</span> <span class="p">(</span><span class="mi">64</span><span class="p">,</span> <span class="mi">64</span><span class="o">*</span><span class="n">size</span><span class="p">),</span>
         <span class="c1"># shape of the chunk</span>
-        <span class="s2">&quot;chunk_shape&quot;</span><span class="p">:</span> <span class="p">(</span><span class="mi">64</span><span class="p">,</span> <span class="mi">64</span><span class="p">),</span>
+        <span class="s2">"chunk_shape"</span><span class="p">:</span> <span class="p">(</span><span class="mi">64</span><span class="p">,</span> <span class="mi">64</span><span class="p">),</span>
         <span class="c1"># the coordinates of the chunk block in the global distributed array</span>
-        <span class="s2">&quot;chunk_position&quot;</span><span class="p">:</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">rank</span><span class="p">),</span>
+        <span class="s2">"chunk_position"</span><span class="p">:</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">rank</span><span class="p">),</span>
     <span class="p">}</span>
 <span class="p">}</span>
 
@@ -352,7 +370,7 @@ mpirun<span class="w"> </span>-hostfile<span class="w"> </span>&lt;hostfile&gt;<
 <span class="c1"># sending chunk per timestep</span>
 <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">10</span><span class="p">):</span>
     <span class="n">chunk</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">ones</span><span class="p">((</span><span class="mi">64</span><span class="p">,</span> <span class="mi">64</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span> <span class="o">*</span> <span class="n">t</span> <span class="o">*</span> <span class="n">rank</span>
-    <span class="n">bridge</span><span class="o">.</span><span class="n">send</span><span class="p">(</span><span class="n">array_name</span><span class="o">=</span><span class="s2">&quot;temperature&quot;</span><span class="p">,</span> <span class="n">chunk</span><span class="o">=</span><span class="n">chunk</span><span class="p">,</span> <span class="n">timestep</span><span class="o">=</span><span class="n">t</span><span class="p">)</span>
+    <span class="n">bridge</span><span class="o">.</span><span class="n">send</span><span class="p">(</span><span class="n">array_name</span><span class="o">=</span><span class="s2">"temperature"</span><span class="p">,</span> <span class="n">chunk</span><span class="o">=</span><span class="n">chunk</span><span class="p">,</span> <span class="n">timestep</span><span class="o">=</span><span class="n">t</span><span class="p">)</span>
 </pre></div>
 </div>
 </section>
@@ -366,11 +384,11 @@ standard Dask array methods directly, and <code class="docutils literal notransl
 <span class="n">d</span> <span class="o">=</span> <span class="n">Deisa</span><span class="p">()</span>
 
 <span class="c1"># register a callback with deisa</span>
-<span class="nd">@d</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Window</span><span class="p">(</span><span class="s2">&quot;temperature&quot;</span><span class="p">))</span>
+<span class="nd">@d</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Window</span><span class="p">(</span><span class="s2">"temperature"</span><span class="p">))</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">summary_callback</span><span class="p">(</span><span class="n">temperature</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">DeisaArray</span><span class="p">]):</span>
     <span class="n">latest</span> <span class="o">=</span> <span class="n">temperature</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
     <span class="n">mean_value</span> <span class="o">=</span> <span class="n">latest</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span><span class="o">.</span><span class="n">compute</span><span class="p">()</span>
-    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;t=</span><span class="si">{</span><span class="n">latest</span><span class="o">.</span><span class="n">t</span><span class="si">}</span><span class="s2"> mean=</span><span class="si">{</span><span class="n">mean_value</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"t=</span><span class="si">{</span><span class="n">latest</span><span class="o">.</span><span class="n">t</span><span class="si">}</span><span class="s2"> mean=</span><span class="si">{</span><span class="n">mean_value</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
 <span class="c1"># register all callbacks ...</span>
 
@@ -380,9 +398,26 @@ standard Dask array methods directly, and <code class="docutils literal notransl
 </div>
 </section>
 </section>
+<section id="getting-started-example">
+<h2>Getting started example<a class="headerlink" href="#getting-started-example" title="Link to this heading">¶</a></h2>
+<p>A complete, runnable example lives in <code class="docutils literal notranslate"><span class="pre">example/getting-started</span></code>. It starts a
+small single-node Ray cluster, runs a 4-rank MPI simulation that streams a
+<code class="docutils literal notranslate"><span class="pre">64</span> <span class="pre">x</span> <span class="pre">64</span></code> temperature field over 5 timesteps, and registers an analytics
+callback that prints the field sum and writes one PNG per timestep.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>example/getting-started
+./launch.sh
+</pre></div>
+</div>
+<p>The example needs <code class="docutils literal notranslate"><span class="pre">mpi4py</span></code> and <code class="docutils literal notranslate"><span class="pre">matplotlib</span></code> and must run with exactly 4 MPI
+ranks for the simulation. See <code class="docutils literal notranslate"><span class="pre">example/getting-started/README.md</span></code> for what
+each file does, the manual step-by-step commands, and how to change the
+decomposition.</p>
+</section>
 <section id="where-to-go-next">
 <h2>Where to go next<a class="headerlink" href="#where-to-go-next" title="Link to this heading">¶</a></h2>
 <ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">example/getting-started/README.md</span></code> walks through the minimal end-to-end
+example.</p></li>
 <li><p><a class="reference internal" href="analytics.html"><span class="doc">Analytics</span></a> shows more callback patterns and window usage.</p></li>
 <li><p>The API reference under <code class="docutils literal notranslate"><span class="pre">deisa.ray</span></code> documents the full interface.</p></li>
 </ul>
@@ -454,6 +489,7 @@ standard Dask array methods directly, and <code class="docutils literal notransl
 <li><a class="reference internal" href="#cluster-setup-ray">Cluster setup (Ray)</a></li>
 <li><a class="reference internal" href="#analytics-setup-python">Analytics setup (Python)</a></li>
 <li><a class="reference internal" href="#simulation-setup-python">Simulation setup (Python)</a></li>
+<li><a class="reference internal" href="#scheduler-selection">Scheduler selection</a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#example-snippets">Example snippets</a><ul>
@@ -461,6 +497,7 @@ standard Dask array methods directly, and <code class="docutils literal notransl
 <li><a class="reference internal" href="#analytics-quick-snippet">Analytics quick snippet</a></li>
 </ul>
 </li>
+<li><a class="reference internal" href="#getting-started-example">Getting started example</a></li>
 <li><a class="reference internal" href="#where-to-go-next">Where to go next</a></li>
 </ul>
 </li>

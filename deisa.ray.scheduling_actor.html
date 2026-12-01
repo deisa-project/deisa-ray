@@ -3,7 +3,7 @@
   <head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
-<link rel="index" title="Index" href="genindex.html"><link rel="search" title="Search" href="search.html"><link rel="next" title="deisa.ray.types module" href="deisa.ray.types.html"><link rel="prev" title="deisa.ray.head_node module" href="deisa.ray.head_node.html">
+<link rel="index" title="Index" href="genindex.html"><link rel="search" title="Search" href="search.html"><link rel="next" title="deisa.ray.types module" href="deisa.ray.types.html"><link rel="prev" title="deisa.ray.mergeable_pca module" href="deisa.ray.mergeable_pca.html">
 
     <!-- Generated with Sphinx 9.1.0 and Furo 2025.12.19 -->
         <title>deisa.ray.scheduling_actor module - deisa-ray documentation</title>
@@ -204,6 +204,7 @@
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.config.html">deisa.ray.config module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.errors.html">deisa.ray.errors module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.head_node.html">deisa.ray.head_node module</a></li>
+<li class="toctree-l2"><a class="reference internal" href="deisa.ray.mergeable_pca.html">deisa.ray.mergeable_pca module</a></li>
 <li class="toctree-l2 current current-page"><a class="current reference internal" href="#">deisa.ray.scheduling_actor module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.types.html">deisa.ray.types module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.utils.html">deisa.ray.utils module</a></li>
@@ -251,24 +252,34 @@
         <article role="main" id="furo-main-content">
           <section id="module-deisa.ray.scheduling_actor">
 <span id="deisa-ray-scheduling-actor-module"></span><h1>deisa.ray.scheduling_actor module<a class="headerlink" href="#module-deisa.ray.scheduling_actor" title="Link to this heading">¶</a></h1>
+<p>Per-node actors that collect chunks and (optionally) schedule Dask graphs.</p>
+<p>Each Ray node that runs simulation bridges hosts one detached
+<code class="xref py py-class docutils literal notranslate"><span class="pre">SchedulingActor</span></code>. The actor receives chunk metadata and chunk payload
+references from the bridges on its node, reports the node’s chunks to the
+global head actor, and – when distributed scheduling is enabled – executes
+Dask graph partitions assigned to it by <code class="xref py py-mod docutils literal notranslate"><span class="pre">deisa.ray._scheduler</span></code>.</p>
 <dl class="py class">
 <dt class="sig sig-object py" id="deisa.ray.scheduling_actor.NodeActorBase">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">deisa.ray.scheduling_actor.</span></span><span class="sig-name descname"><span class="pre">NodeActorBase</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">actor_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">arrays_metadata</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Dict</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">{}</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/deisa/ray/scheduling_actor.html#NodeActorBase"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#deisa.ray.scheduling_actor.NodeActorBase" title="Link to this definition">¶</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">deisa.ray.scheduling_actor.</span></span><span class="sig-name descname"><span class="pre">NodeActorBase</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">actor_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">arrays_metadata</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">{}</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/deisa/ray/scheduling_actor.html#NodeActorBase"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#deisa.ray.scheduling_actor.NodeActorBase" title="Link to this definition">¶</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
 <p>Actor responsible for gathering chunks and exchanging data with analytics.</p>
 <p>Each node actor is associated with a specific node and is responsible for:</p>
 <ul class="simple">
-<li><p>Collecting chunks of arrays sent by simulation nodes (via <code class="xref py py-class docutils literal notranslate"><span class="pre">Bridge</span></code>)</p></li>
-<li><p>Registering its owned chunks with the head node</p></li>
-<li><p>Providing a small key/value channel (<code class="docutils literal notranslate"><span class="pre">set</span></code>, <code class="docutils literal notranslate"><span class="pre">get</span></code>, <code class="docutils literal notranslate"><span class="pre">delete</span></code>) for
-feedback between analytics and simulation.</p></li>
+<li><p>Collecting chunks of arrays sent by simulation nodes (via
+<a class="reference internal" href="deisa.ray.bridge.html#deisa.ray.bridge.Bridge" title="deisa.ray.bridge.Bridge"><code class="xref py py-class docutils literal notranslate"><span class="pre">Bridge</span></code></a>)</p></li>
+<li><p>Registering its owned chunks with the global head actor</p></li>
+<li><p>Waiting for analytics readiness before registration</p></li>
 </ul>
-<p>The <code class="xref py py-class docutils literal notranslate"><span class="pre">SchedulingActor</span></code> subclass adds graph-scheduling behaviour on
-top of this base functionality.</p>
+<p>Feedback is not stored here: it lives on the head actor. The
+<code class="xref py py-class docutils literal notranslate"><span class="pre">SchedulingActor</span></code> subclass adds graph-scheduling behaviour on top
+of this base functionality.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>actor_id</strong> (<em>int</em>) – Unique identifier for this node actor, typically derived from the node
-ID.</p>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>actor_id</strong> (<em>ActorID</em>) – Unique identifier for this node actor. In current use this is the Ray
+node ID string, which keeps the actor (and its name) unique per node.</p></li>
+<li><p><strong>arrays_metadata</strong> (<em>dict</em><em>[</em><em>str</em><em>, </em><em>dict</em><em>]</em><em>, </em><em>optional</em>) – Reserved for future use; it is accepted but currently ignored.</p></li>
+</ul>
 </dd>
 </dl>
 <dl class="py attribute">
@@ -277,7 +288,7 @@ ID.</p>
 <dd><p>The unique identifier for this node actor.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Type<span class="colon">:</span></dt>
-<dd class="field-odd"><p>int</p>
+<dd class="field-odd"><p>ActorID</p>
 </dd>
 </dl>
 </dd></dl>
@@ -285,7 +296,7 @@ ID.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="deisa.ray.scheduling_actor.NodeActorBase.actor_handle">
 <span class="sig-name descname"><span class="pre">actor_handle</span></span><a class="headerlink" href="#deisa.ray.scheduling_actor.NodeActorBase.actor_handle" title="Link to this definition">¶</a></dt>
-<dd><p>Handle to this actor instance.</p>
+<dd><p>Handle to this actor instance, obtained from the Ray runtime.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>RayActorHandle</p>
@@ -317,13 +328,56 @@ by this node actor.</p>
 </dd></dl>
 
 <dl class="py attribute">
-<dt class="sig sig-object py" id="deisa.ray.scheduling_actor.NodeActorBase.feedback">
-<span class="sig-name descname"><span class="pre">feedback</span></span><a class="headerlink" href="#deisa.ray.scheduling_actor.NodeActorBase.feedback" title="Link to this definition">¶</a></dt>
-<dd><p>Dictionary for storing feedback values shared between analytics and
-simulation.</p>
+<dt class="sig sig-object py" id="deisa.ray.scheduling_actor.NodeActorBase.should_persist">
+<span class="sig-name descname"><span class="pre">should_persist</span></span><a class="headerlink" href="#deisa.ray.scheduling_actor.NodeActorBase.should_persist" title="Link to this definition">¶</a></dt>
+<dd><p>Reserved flag map; it is initialized but not currently used.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Type<span class="colon">:</span></dt>
-<dd class="field-odd"><p>dict</p>
+<dd class="field-odd"><p>dict[Hashable, bool]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="deisa.ray.scheduling_actor.NodeActorBase.is_finalized">
+<span class="sig-name descname"><span class="pre">is_finalized</span></span><a class="headerlink" href="#deisa.ray.scheduling_actor.NodeActorBase.is_finalized" title="Link to this definition">¶</a></dt>
+<dd><p>Whether <a class="reference internal" href="#deisa.ray.scheduling_actor.NodeActorBase.finalize_registration" title="deisa.ray.scheduling_actor.NodeActorBase.finalize_registration"><code class="xref py py-meth docutils literal notranslate"><span class="pre">finalize_registration()</span></code></a> has already run.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>bool</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="deisa.ray.scheduling_actor.NodeActorBase.finalization_lock">
+<span class="sig-name descname"><span class="pre">finalization_lock</span></span><a class="headerlink" href="#deisa.ray.scheduling_actor.NodeActorBase.finalization_lock" title="Link to this definition">¶</a></dt>
+<dd><p>Serializes concurrent finalization calls from bridges on this node.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>asyncio.Lock</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="deisa.ray.scheduling_actor.NodeActorBase.local_nb_chunks">
+<span class="sig-name descname"><span class="pre">local_nb_chunks</span></span><a class="headerlink" href="#deisa.ray.scheduling_actor.NodeActorBase.local_nb_chunks" title="Link to this definition">¶</a></dt>
+<dd><p>Number of chunks of each array owned by this physical node.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>dict[str, int]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="deisa.ray.scheduling_actor.NodeActorBase.nb_chunks_per_dim">
+<span class="sig-name descname"><span class="pre">nb_chunks_per_dim</span></span><a class="headerlink" href="#deisa.ray.scheduling_actor.NodeActorBase.nb_chunks_per_dim" title="Link to this definition">¶</a></dt>
+<dd><p>Global chunk-grid shape derived from the metadata of each array.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>dict[str, tuple[int, …]]</p>
 </dd>
 </dl>
 </dd></dl>
@@ -450,14 +504,14 @@ operational before returning its handle.</p>
               </div>
               <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
             </a>
-          <a class="prev-page" href="deisa.ray.head_node.html">
+          <a class="prev-page" href="deisa.ray.mergeable_pca.html">
               <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
               <div class="page-info">
                 <div class="context">
                   <span>Previous</span>
                 </div>
                 
-                <div class="title">deisa.ray.head_node module</div>
+                <div class="title">deisa.ray.mergeable_pca module</div>
                 
               </div>
             </a>
@@ -497,7 +551,11 @@ operational before returning its handle.</p>
 <li><a class="reference internal" href="#deisa.ray.scheduling_actor.NodeActorBase.actor_handle"><code class="docutils literal notranslate"><span class="pre">NodeActorBase.actor_handle</span></code></a></li>
 <li><a class="reference internal" href="#deisa.ray.scheduling_actor.NodeActorBase.head"><code class="docutils literal notranslate"><span class="pre">NodeActorBase.head</span></code></a></li>
 <li><a class="reference internal" href="#deisa.ray.scheduling_actor.NodeActorBase.partial_arrays"><code class="docutils literal notranslate"><span class="pre">NodeActorBase.partial_arrays</span></code></a></li>
-<li><a class="reference internal" href="#deisa.ray.scheduling_actor.NodeActorBase.feedback"><code class="docutils literal notranslate"><span class="pre">NodeActorBase.feedback</span></code></a></li>
+<li><a class="reference internal" href="#deisa.ray.scheduling_actor.NodeActorBase.should_persist"><code class="docutils literal notranslate"><span class="pre">NodeActorBase.should_persist</span></code></a></li>
+<li><a class="reference internal" href="#deisa.ray.scheduling_actor.NodeActorBase.is_finalized"><code class="docutils literal notranslate"><span class="pre">NodeActorBase.is_finalized</span></code></a></li>
+<li><a class="reference internal" href="#deisa.ray.scheduling_actor.NodeActorBase.finalization_lock"><code class="docutils literal notranslate"><span class="pre">NodeActorBase.finalization_lock</span></code></a></li>
+<li><a class="reference internal" href="#deisa.ray.scheduling_actor.NodeActorBase.local_nb_chunks"><code class="docutils literal notranslate"><span class="pre">NodeActorBase.local_nb_chunks</span></code></a></li>
+<li><a class="reference internal" href="#deisa.ray.scheduling_actor.NodeActorBase.nb_chunks_per_dim"><code class="docutils literal notranslate"><span class="pre">NodeActorBase.nb_chunks_per_dim</span></code></a></li>
 <li><a class="reference internal" href="#deisa.ray.scheduling_actor.NodeActorBase.add_chunk"><code class="docutils literal notranslate"><span class="pre">NodeActorBase.add_chunk()</span></code></a></li>
 <li><a class="reference internal" href="#deisa.ray.scheduling_actor.NodeActorBase.finalize_registration"><code class="docutils literal notranslate"><span class="pre">NodeActorBase.finalize_registration()</span></code></a></li>
 <li><a class="reference internal" href="#deisa.ray.scheduling_actor.NodeActorBase.ready"><code class="docutils literal notranslate"><span class="pre">NodeActorBase.ready()</span></code></a></li>

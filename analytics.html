@@ -204,6 +204,7 @@
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.config.html">deisa.ray.config module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.errors.html">deisa.ray.errors module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.head_node.html">deisa.ray.head_node module</a></li>
+<li class="toctree-l2"><a class="reference internal" href="deisa.ray.mergeable_pca.html">deisa.ray.mergeable_pca module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.scheduling_actor.html">deisa.ray.scheduling_actor module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.types.html">deisa.ray.types module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.utils.html">deisa.ray.utils module</a></li>
@@ -257,7 +258,7 @@
 <h3>Keeping a sliding window of arrays<a class="headerlink" href="#keeping-a-sliding-window-of-arrays" title="Link to this heading">¶</a></h3>
 <p>To keep the last three timesteps of an array available inside a callback, use a
 <code class="docutils literal notranslate"><span class="pre">Window</span></code> with <code class="docutils literal notranslate"><span class="pre">size=3</span></code>:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">Window</span><span class="p">(</span><span class="s2">&quot;temperature&quot;</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">Window</span><span class="p">(</span><span class="s2">"temperature"</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
 </pre></div>
 </div>
 <p>The callback argument for that window spec will contain up to the three most
@@ -291,7 +292,7 @@ the first few timesteps will not have enough data yet.</p>
     <span class="p">)</span> <span class="o">/</span> <span class="mi">3</span>
 
     <span class="nb">print</span><span class="p">(</span>
-        <span class="sa">f</span><span class="s2">&quot;window covers timesteps </span><span class="si">{</span><span class="n">oldest</span><span class="o">.</span><span class="n">t</span><span class="si">}</span><span class="s2">, </span><span class="si">{</span><span class="n">middle</span><span class="o">.</span><span class="n">t</span><span class="si">}</span><span class="s2">, </span><span class="si">{</span><span class="n">newest</span><span class="o">.</span><span class="n">t</span><span class="si">}</span><span class="s2">&quot;</span>
+        <span class="sa">f</span><span class="s2">"window covers timesteps </span><span class="si">{</span><span class="n">oldest</span><span class="o">.</span><span class="n">t</span><span class="si">}</span><span class="s2">, </span><span class="si">{</span><span class="n">middle</span><span class="o">.</span><span class="n">t</span><span class="si">}</span><span class="s2">, </span><span class="si">{</span><span class="n">newest</span><span class="o">.</span><span class="n">t</span><span class="si">}</span><span class="s2">"</span>
     <span class="p">)</span>
     <span class="n">midpoint_estimate</span><span class="o">.</span><span class="n">compute</span><span class="p">()</span>
 </pre></div>
@@ -306,7 +307,7 @@ which means the callback is triggered whenever any input array has new data for
 a timestep; in that mode the analytics may reuse older arrays for the other
 inputs.</p>
 <p>Template:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">d</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Window</span><span class="p">(</span><span class="s2">&quot;temperature&quot;</span><span class="p">),</span> <span class="n">Window</span><span class="p">(</span><span class="s2">&quot;pressure&quot;</span><span class="p">),</span> <span class="n">when</span><span class="o">=</span><span class="s2">&quot;AND&quot;</span><span class="p">)</span> <span class="c1"># or &quot;OR&quot;</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">d</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Window</span><span class="p">(</span><span class="s2">"temperature"</span><span class="p">),</span> <span class="n">Window</span><span class="p">(</span><span class="s2">"pressure"</span><span class="p">),</span> <span class="n">when</span><span class="o">=</span><span class="s2">"AND"</span><span class="p">)</span> <span class="c1"># or "OR"</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">callback</span><span class="p">(</span><span class="n">temperature</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">DeisaArray</span><span class="p">],</span> <span class="n">pressure</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">DeisaArray</span><span class="p">]):</span>
     <span class="o">...</span>
 </pre></div>
@@ -315,26 +316,27 @@ inputs.</p>
 <section id="feedback-from-analytics-to-simulation">
 <h3>Feedback from analytics to simulation<a class="headerlink" href="#feedback-from-analytics-to-simulation" title="Link to this heading">¶</a></h3>
 <p>Analytics callbacks can publish small timestamped feedback values that the
-simulation can retrieve collectively through the bridges. The values are stored in a global named feedback queue which the simulation can
-query or retrieve.</p>
+simulation can retrieve collectively through the bridges. Values are stored in
+a fixed-size queue per key on the head actor, and the simulation can query one
+timestep or retrieve the retained queue.</p>
 <p>On the analytics side, call <code class="docutils literal notranslate"><span class="pre">Deisa.set</span></code> with a key, value, and timestep:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="nd">@d</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Window</span><span class="p">(</span><span class="s2">&quot;temperature&quot;</span><span class="p">))</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="nd">@d</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Window</span><span class="p">(</span><span class="s2">"temperature"</span><span class="p">))</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">summary_callback</span><span class="p">(</span><span class="n">temperature</span><span class="p">):</span>
     <span class="n">latest</span> <span class="o">=</span> <span class="n">temperature</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
     <span class="n">mean_value</span> <span class="o">=</span> <span class="n">latest</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span><span class="o">.</span><span class="n">compute</span><span class="p">()</span>
 
     <span class="k">if</span> <span class="n">mean_value</span> <span class="o">&gt;</span> <span class="mi">10</span><span class="p">:</span>
         <span class="c1"># set value for simulation to retrieve in queue</span>
-        <span class="n">d</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="s2">&quot;cooling_factor&quot;</span><span class="p">,</span> <span class="n">value</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span> <span class="n">timestep</span><span class="o">=</span><span class="n">latest</span><span class="o">.</span><span class="n">t</span><span class="p">)</span>
+        <span class="n">d</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="s2">"cooling_factor"</span><span class="p">,</span> <span class="n">value</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span> <span class="n">timestep</span><span class="o">=</span><span class="n">latest</span><span class="o">.</span><span class="n">t</span><span class="p">)</span>
 </pre></div>
 </div>
 <p>For a given key, feedback timesteps must be published in strictly increasing
 order. Publishing the same timestep twice or publishing an older timestep raises
 <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p>
 <p>On the simulation side, every bridge must call <code class="docutils literal notranslate"><span class="pre">Bridge.get</span></code> in the same order
-for a given key and timestep. Bridge <code class="docutils literal notranslate"><span class="pre">0</span></code> checks the global feedback queue and
-broadcasts the result to the other bridges.</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">factor</span> <span class="o">=</span> <span class="n">bridge</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;cooling_factor&quot;</span><span class="p">,</span> <span class="n">timestep</span><span class="o">=</span><span class="n">t</span><span class="p">)</span>
+for a given key and timestep. Bridge <code class="docutils literal notranslate"><span class="pre">0</span></code> reads the per-key queue on the head
+actor and broadcasts the result to the other bridges.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">factor</span> <span class="o">=</span> <span class="n">bridge</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"cooling_factor"</span><span class="p">,</span> <span class="n">timestep</span><span class="o">=</span><span class="n">t</span><span class="p">)</span>
 <span class="k">if</span> <span class="n">factor</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
     <span class="n">factor</span> <span class="o">=</span> <span class="mf">1.0</span>
 </pre></div>
@@ -369,10 +371,10 @@ argument name used when DEISA calls the callback. Each argument is a
 
 <span class="n">d</span> <span class="o">=</span> <span class="n">Deisa</span><span class="p">()</span>
 
-<span class="nd">@d</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Window</span><span class="p">(</span><span class="s2">&quot;temperature&quot;</span><span class="p">))</span>
+<span class="nd">@d</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Window</span><span class="p">(</span><span class="s2">"temperature"</span><span class="p">))</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">summarize_temperature</span><span class="p">(</span><span class="n">temperature</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">DeisaArray</span><span class="p">]):</span>
     <span class="n">mean_temperature</span> <span class="o">=</span> <span class="n">temperature</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span><span class="o">.</span><span class="n">compute</span><span class="p">()</span>
-    <span class="nb">print</span><span class="p">(</span><span class="s2">&quot;Mean temperature:&quot;</span><span class="p">,</span> <span class="n">mean_temperature</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"Mean temperature:"</span><span class="p">,</span> <span class="n">mean_temperature</span><span class="p">)</span>
 
 <span class="n">d</span><span class="o">.</span><span class="n">execute_callbacks</span><span class="p">()</span>
 </pre></div>
@@ -385,7 +387,7 @@ argument name used when DEISA calls the callback. Each argument is a
 
 <span class="n">d</span> <span class="o">=</span> <span class="n">Deisa</span><span class="p">()</span>
 
-<span class="nd">@d</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Window</span><span class="p">(</span><span class="s2">&quot;temperature&quot;</span><span class="p">),</span> <span class="n">Window</span><span class="p">(</span><span class="s2">&quot;pressure&quot;</span><span class="p">))</span>
+<span class="nd">@d</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Window</span><span class="p">(</span><span class="s2">"temperature"</span><span class="p">),</span> <span class="n">Window</span><span class="p">(</span><span class="s2">"pressure"</span><span class="p">))</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">compare_state</span><span class="p">(</span>
     <span class="n">temperature</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">DeisaArray</span><span class="p">],</span>
     <span class="n">pressure</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">DeisaArray</span><span class="p">],</span>
@@ -393,7 +395,7 @@ argument name used when DEISA calls the callback. Each argument is a
     <span class="n">thermal_pressure_balance</span> <span class="o">=</span> <span class="p">(</span>
         <span class="n">temperature</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="n">pressure</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
     <span class="p">)</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span><span class="o">.</span><span class="n">compute</span><span class="p">()</span>
-    <span class="nb">print</span><span class="p">(</span><span class="s2">&quot;thermal-pressure balance:&quot;</span><span class="p">,</span> <span class="n">thermal_pressure_balance</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"thermal-pressure balance:"</span><span class="p">,</span> <span class="n">thermal_pressure_balance</span><span class="p">)</span>
 
 <span class="n">d</span><span class="o">.</span><span class="n">execute_callbacks</span><span class="p">()</span>
 </pre></div>
@@ -432,9 +434,9 @@ reuse their most recent available window, after they have been seen at least
 once. If none of the arrays requested by a callback have a new share, the
 callback is not called in either <code class="docutils literal notranslate"><span class="pre">AND</span></code> or <code class="docutils literal notranslate"><span class="pre">OR</span></code> mode.</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Callback inputs:
-    Window(&quot;temperature&quot;), Window(&quot;pressure&quot;), Window(&quot;velocity&quot;)
+    Window("temperature"), Window("pressure"), Window("velocity")
 
-timestep being analyzed      new shares seen          when=&quot;AND&quot;        when=&quot;OR&quot;
+timestep being analyzed      new shares seen          when="AND"        when="OR"
 t = 1                        temperature, pressure,   run               run
                              velocity
 t = 2                        temperature, pressure    do not run        run
@@ -442,8 +444,10 @@ t = 3                        none of these arrays     do not run        do not r
 </pre></div>
 </div>
 <p>In both modes, callback arguments are still lists of <code class="docutils literal notranslate"><span class="pre">DeisaArray</span></code> objects.
-With <code class="docutils literal notranslate"><span class="pre">when=&quot;OR&quot;</span></code>, a list may be reused from an older timestep if that array
-did not produce a new share for the current trigger.</p>
+With <code class="docutils literal notranslate"><span class="pre">when=&quot;OR&quot;</span></code>, the callback can run more than once for the same timestep:
+each newly arriving requested array can trigger it once. A list may be reused
+from an older timestep if that array did not produce a new share for the
+current trigger.</p>
 </section>
 <section id="sliding-window">
 <h3>Sliding window<a class="headerlink" href="#sliding-window" title="Link to this heading">¶</a></h3>
@@ -469,10 +473,10 @@ any operation that needs a minimum number of timesteps.</p>
 
 <span class="n">d</span> <span class="o">=</span> <span class="n">Deisa</span><span class="p">()</span>
 
-<span class="nd">@d</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Window</span><span class="p">(</span><span class="s2">&quot;temperature&quot;</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="mi">5</span><span class="p">))</span>
+<span class="nd">@d</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Window</span><span class="p">(</span><span class="s2">"temperature"</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="mi">5</span><span class="p">))</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">estimate_temperature_change</span><span class="p">(</span><span class="n">temperature</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">DeisaArray</span><span class="p">]):</span>
     <span class="n">latest_mean</span> <span class="o">=</span> <span class="n">temperature</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span><span class="o">.</span><span class="n">compute</span><span class="p">()</span>
-    <span class="nb">print</span><span class="p">(</span><span class="s2">&quot;mean temperature:&quot;</span><span class="p">,</span> <span class="n">latest_mean</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"mean temperature:"</span><span class="p">,</span> <span class="n">latest_mean</span><span class="p">)</span>
 
     <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">temperature</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="mi">3</span><span class="p">:</span>
         <span class="n">newest</span> <span class="o">=</span> <span class="n">temperature</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
@@ -481,15 +485,15 @@ any operation that needs a minimum number of timesteps.</p>
         <span class="n">three_point_rate</span> <span class="o">=</span> <span class="p">(</span>
             <span class="n">newest</span> <span class="o">-</span> <span class="n">oldest</span>
         <span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">newest</span><span class="o">.</span><span class="n">t</span> <span class="o">-</span> <span class="n">oldest</span><span class="o">.</span><span class="n">t</span><span class="p">)</span>
-        <span class="nb">print</span><span class="p">(</span><span class="s2">&quot;three-point mean dT/dt:&quot;</span><span class="p">,</span> <span class="n">three_point_rate</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span><span class="o">.</span><span class="n">compute</span><span class="p">())</span>
+        <span class="nb">print</span><span class="p">(</span><span class="s2">"three-point mean dT/dt:"</span><span class="p">,</span> <span class="n">three_point_rate</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span><span class="o">.</span><span class="n">compute</span><span class="p">())</span>
 
     <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">temperature</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mi">5</span><span class="p">:</span>
         <span class="k">return</span>
 
     <span class="n">five_point_average</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span>
-        <span class="n">timestep</span> <span class="k">for</span> <span class="n">timestep</span> <span class="ow">in</span> <span class="n">temperature</span>
+        <span class="n">array</span> <span class="k">for</span> <span class="n">array</span> <span class="ow">in</span> <span class="n">temperature</span>
     <span class="p">)</span> <span class="o">/</span> <span class="mi">5</span>
-    <span class="nb">print</span><span class="p">(</span><span class="s2">&quot;five-point average:&quot;</span><span class="p">,</span> <span class="n">five_point_average</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span><span class="o">.</span><span class="n">compute</span><span class="p">())</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"five-point average:"</span><span class="p">,</span> <span class="n">five_point_average</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span><span class="o">.</span><span class="n">compute</span><span class="p">())</span>
 
 <span class="n">d</span><span class="o">.</span><span class="n">execute_callbacks</span><span class="p">()</span>
 </pre></div>
@@ -504,14 +508,14 @@ any operation that needs a minimum number of timesteps.</p>
 
 <span class="n">d</span> <span class="o">=</span> <span class="n">Deisa</span><span class="p">()</span>
 
-<span class="nd">@d</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Window</span><span class="p">(</span><span class="s2">&quot;vorticity&quot;</span><span class="p">))</span>
+<span class="nd">@d</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Window</span><span class="p">(</span><span class="s2">"vorticity"</span><span class="p">))</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">track_vorticity</span><span class="p">(</span><span class="n">vorticity</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">DeisaArray</span><span class="p">]):</span>
     <span class="n">total_vorticity</span> <span class="o">=</span> <span class="n">vorticity</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span><span class="o">.</span><span class="n">persist</span><span class="p">()</span>
 
-    <span class="c1"># The result is still a Dask array, but the sum is computing in the background.</span>
+    <span class="c1"># The result is still a Dask array, but the sum is being computed in the background.</span>
     <span class="k">assert</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">total_vorticity</span><span class="p">,</span> <span class="n">da</span><span class="o">.</span><span class="n">Array</span><span class="p">)</span>
 
-    <span class="nb">print</span><span class="p">(</span><span class="s2">&quot;t=&quot;</span><span class="p">,</span> <span class="n">vorticity</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">t</span><span class="p">,</span> <span class="s2">&quot;total vorticity=&quot;</span><span class="p">,</span> <span class="n">total_vorticity</span><span class="o">.</span><span class="n">compute</span><span class="p">())</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"t="</span><span class="p">,</span> <span class="n">vorticity</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">t</span><span class="p">,</span> <span class="s2">"total vorticity="</span><span class="p">,</span> <span class="n">total_vorticity</span><span class="o">.</span><span class="n">compute</span><span class="p">())</span>
 
 <span class="n">d</span><span class="o">.</span><span class="n">execute_callbacks</span><span class="p">()</span>
 </pre></div>
@@ -525,10 +529,10 @@ any operation that needs a minimum number of timesteps.</p>
 
 <span class="n">d</span> <span class="o">=</span> <span class="n">Deisa</span><span class="p">()</span>
 
-<span class="nd">@d</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Window</span><span class="p">(</span><span class="s2">&quot;temperature&quot;</span><span class="p">))</span>
+<span class="nd">@d</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Window</span><span class="p">(</span><span class="s2">"temperature"</span><span class="p">))</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">save_hotspot_temperature</span><span class="p">(</span><span class="n">temperature</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">DeisaArray</span><span class="p">]):</span>
     <span class="k">if</span> <span class="n">temperature</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">t</span> <span class="o">==</span> <span class="mi">5</span><span class="p">:</span>
-        <span class="n">temperature</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">to_hdf5</span><span class="p">(</span><span class="s2">&quot;interesting-event.h5&quot;</span><span class="p">,</span> <span class="s2">&quot;temperature&quot;</span><span class="p">)</span>
+        <span class="n">temperature</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">to_hdf5</span><span class="p">(</span><span class="s2">"interesting-event.h5"</span><span class="p">,</span> <span class="s2">"temperature"</span><span class="p">)</span>
 
 <span class="n">d</span><span class="o">.</span><span class="n">execute_callbacks</span><span class="p">()</span>
 </pre></div>
@@ -540,17 +544,17 @@ any operation that needs a minimum number of timesteps.</p>
 
 <span class="n">d</span> <span class="o">=</span> <span class="n">Deisa</span><span class="p">()</span>
 
-<span class="nd">@d</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Window</span><span class="p">(</span><span class="s2">&quot;temperature&quot;</span><span class="p">),</span> <span class="n">Window</span><span class="p">(</span><span class="s2">&quot;pressure&quot;</span><span class="p">))</span>
+<span class="nd">@d</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Window</span><span class="p">(</span><span class="s2">"temperature"</span><span class="p">),</span> <span class="n">Window</span><span class="p">(</span><span class="s2">"pressure"</span><span class="p">))</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">save_state_snapshot</span><span class="p">(</span>
     <span class="n">temperature</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">DeisaArray</span><span class="p">],</span>
     <span class="n">pressure</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">DeisaArray</span><span class="p">],</span>
 <span class="p">):</span>
     <span class="k">if</span> <span class="n">temperature</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">t</span> <span class="o">==</span> <span class="mi">5</span><span class="p">:</span>
         <span class="n">to_hdf5</span><span class="p">(</span>
-            <span class="s2">&quot;state.h5&quot;</span><span class="p">,</span>
+            <span class="s2">"state.h5"</span><span class="p">,</span>
             <span class="p">{</span>
-                <span class="s2">&quot;temperature&quot;</span><span class="p">:</span> <span class="n">temperature</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span>
-                <span class="s2">&quot;pressure&quot;</span><span class="p">:</span> <span class="n">pressure</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span>
+                <span class="s2">"temperature"</span><span class="p">:</span> <span class="n">temperature</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span>
+                <span class="s2">"pressure"</span><span class="p">:</span> <span class="n">pressure</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span>
             <span class="p">},</span>
         <span class="p">)</span>
 
@@ -568,15 +572,15 @@ underlying Dask array:</p>
 
 <span class="n">d</span> <span class="o">=</span> <span class="n">Deisa</span><span class="p">()</span>
 
-<span class="nd">@d</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Window</span><span class="p">(</span><span class="s2">&quot;temperature&quot;</span><span class="p">))</span>
+<span class="nd">@d</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Window</span><span class="p">(</span><span class="s2">"temperature"</span><span class="p">))</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">inspect_temperature_field</span><span class="p">(</span><span class="n">temperature</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">DeisaArray</span><span class="p">]):</span>
     <span class="n">temperature_da</span> <span class="o">=</span> <span class="n">xr</span><span class="o">.</span><span class="n">DataArray</span><span class="p">(</span>
         <span class="n">temperature</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span>
-        <span class="n">dims</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;x&quot;</span><span class="p">,</span> <span class="s2">&quot;y&quot;</span><span class="p">],</span>
-        <span class="n">name</span><span class="o">=</span><span class="s2">&quot;temperature&quot;</span><span class="p">,</span>
+        <span class="n">dims</span><span class="o">=</span><span class="p">[</span><span class="s2">"x"</span><span class="p">,</span> <span class="s2">"y"</span><span class="p">],</span>
+        <span class="n">name</span><span class="o">=</span><span class="s2">"temperature"</span><span class="p">,</span>
     <span class="p">)</span>
 
-    <span class="nb">print</span><span class="p">(</span><span class="s2">&quot;timestep:&quot;</span><span class="p">,</span> <span class="n">temperature</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">t</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"timestep:"</span><span class="p">,</span> <span class="n">temperature</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">t</span><span class="p">)</span>
     <span class="nb">print</span><span class="p">(</span><span class="n">temperature_da</span><span class="p">)</span>
 
 <span class="n">d</span><span class="o">.</span><span class="n">execute_callbacks</span><span class="p">()</span>
@@ -593,16 +597,16 @@ underlying Dask array:</p>
 
 <span class="n">d</span> <span class="o">=</span> <span class="n">Deisa</span><span class="p">()</span>
 
-<span class="nd">@d</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Window</span><span class="p">(</span><span class="s2">&quot;temperature&quot;</span><span class="p">))</span>
+<span class="nd">@d</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Window</span><span class="p">(</span><span class="s2">"temperature"</span><span class="p">))</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">save_temperature_netcdf</span><span class="p">(</span><span class="n">temperature</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">DeisaArray</span><span class="p">]):</span>
     <span class="k">if</span> <span class="n">temperature</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">t</span> <span class="o">==</span> <span class="mi">5</span><span class="p">:</span>
         <span class="n">xarray_da</span> <span class="o">=</span> <span class="n">xr</span><span class="o">.</span><span class="n">DataArray</span><span class="p">(</span>
             <span class="n">temperature</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span>
-            <span class="n">dims</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;x&quot;</span><span class="p">,</span> <span class="s2">&quot;y&quot;</span><span class="p">],</span>
-            <span class="n">name</span><span class="o">=</span><span class="s2">&quot;temperature&quot;</span><span class="p">,</span>
+            <span class="n">dims</span><span class="o">=</span><span class="p">[</span><span class="s2">"x"</span><span class="p">,</span> <span class="s2">"y"</span><span class="p">],</span>
+            <span class="n">name</span><span class="o">=</span><span class="s2">"temperature"</span><span class="p">,</span>
         <span class="p">)</span><span class="o">.</span><span class="n">compute</span><span class="p">()</span>
 
-        <span class="n">xarray_da</span><span class="o">.</span><span class="n">to_netcdf</span><span class="p">(</span><span class="s2">&quot;interesting-event.nc&quot;</span><span class="p">)</span>
+        <span class="n">xarray_da</span><span class="o">.</span><span class="n">to_netcdf</span><span class="p">(</span><span class="s2">"interesting-event.nc"</span><span class="p">)</span>
 
 <span class="n">d</span><span class="o">.</span><span class="n">execute_callbacks</span><span class="p">()</span>
 </pre></div>

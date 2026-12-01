@@ -202,6 +202,7 @@
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.config.html">deisa.ray.config module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.errors.html">deisa.ray.errors module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.head_node.html">deisa.ray.head_node module</a></li>
+<li class="toctree-l2"><a class="reference internal" href="deisa.ray.mergeable_pca.html">deisa.ray.mergeable_pca module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.scheduling_actor.html">deisa.ray.scheduling_actor module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.types.html">deisa.ray.types module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.utils.html">deisa.ray.utils module</a></li>
@@ -244,7 +245,7 @@
           
 <section class="genindex-section">
   <h1 id="index">Index</h1>
-  <div class="genindex-jumpbox"><a href="#A"><strong>A</strong></a> | <a href="#B"><strong>B</strong></a> | <a href="#C"><strong>C</strong></a> | <a href="#D"><strong>D</strong></a> | <a href="#E"><strong>E</strong></a> | <a href="#F"><strong>F</strong></a> | <a href="#G"><strong>G</strong></a> | <a href="#H"><strong>H</strong></a> | <a href="#L"><strong>L</strong></a> | <a href="#M"><strong>M</strong></a> | <a href="#N"><strong>N</strong></a> | <a href="#P"><strong>P</strong></a> | <a href="#R"><strong>R</strong></a> | <a href="#S"><strong>S</strong></a> | <a href="#T"><strong>T</strong></a> | <a href="#U"><strong>U</strong></a> | <a href="#W"><strong>W</strong></a></div>
+  <div class="genindex-jumpbox"><a href="#A"><strong>A</strong></a> | <a href="#B"><strong>B</strong></a> | <a href="#C"><strong>C</strong></a> | <a href="#D"><strong>D</strong></a> | <a href="#E"><strong>E</strong></a> | <a href="#F"><strong>F</strong></a> | <a href="#G"><strong>G</strong></a> | <a href="#H"><strong>H</strong></a> | <a href="#I"><strong>I</strong></a> | <a href="#L"><strong>L</strong></a> | <a href="#M"><strong>M</strong></a> | <a href="#N"><strong>N</strong></a> | <a href="#P"><strong>P</strong></a> | <a href="#R"><strong>R</strong></a> | <a href="#S"><strong>S</strong></a> | <a href="#T"><strong>T</strong></a> | <a href="#U"><strong>U</strong></a> | <a href="#W"><strong>W</strong></a></div>
 </section>
 <section id="A" class="genindex-section">
   <h2>A</h2>
@@ -254,14 +255,20 @@
 </li>
         <li><a href="deisa.ray.scheduling_actor.html#deisa.ray.scheduling_actor.NodeActorBase.actor_id">actor_id (deisa.ray.scheduling_actor.NodeActorBase attribute)</a>
 </li>
-    </ul></td>
-    <td style="width: 33%; vertical-align: top;"><ul>
         <li><a href="deisa.ray.scheduling_actor.html#deisa.ray.scheduling_actor.NodeActorBase.add_chunk">add_chunk() (deisa.ray.scheduling_actor.NodeActorBase method)</a>
 </li>
+    </ul></td>
+    <td style="width: 33%; vertical-align: top;"><ul>
         <li><a href="deisa.ray.types.html#deisa.ray.types.DaskArrayData.add_chunk_ref">add_chunk_ref() (deisa.ray.types.DaskArrayData method)</a>
 </li>
         <li><a href="deisa.ray.types.html#deisa.ray.types.ArrayPerTimestep">ArrayPerTimestep (class in deisa.ray.types)</a>
 </li>
+        <li><a href="deisa.ray.html#deisa.ray.Bridge.arrays_metadata">arrays_metadata (deisa.ray.Bridge attribute)</a>
+
+        <ul>
+          <li><a href="deisa.ray.bridge.html#deisa.ray.bridge.Bridge.arrays_metadata">(deisa.ray.bridge.Bridge attribute)</a>
+</li>
+        </ul></li>
     </ul></td>
   </tr></table>
 </section>
@@ -272,12 +279,18 @@
     <td style="width: 33%; vertical-align: top;"><ul>
         <li><a href="deisa.ray.types.html#deisa.ray.types.PartialArray.bid_to_pos">bid_to_pos (deisa.ray.types.PartialArray attribute)</a>
 </li>
-    </ul></td>
-    <td style="width: 33%; vertical-align: top;"><ul>
         <li><a href="deisa.ray.html#deisa.ray.Bridge">Bridge (class in deisa.ray)</a>
 
         <ul>
           <li><a href="deisa.ray.bridge.html#deisa.ray.bridge.Bridge">(class in deisa.ray.bridge)</a>
+</li>
+        </ul></li>
+    </ul></td>
+    <td style="width: 33%; vertical-align: top;"><ul>
+        <li><a href="deisa.ray.html#deisa.ray.Bridge.bridge_id">bridge_id (deisa.ray.Bridge attribute)</a>
+
+        <ul>
+          <li><a href="deisa.ray.bridge.html#deisa.ray.bridge.Bridge.bridge_id">(deisa.ray.bridge.Bridge attribute)</a>
 </li>
         </ul></li>
     </ul></td>
@@ -296,10 +309,8 @@
 </li>
         <li><a href="deisa.ray.types.html#deisa.ray.types.PartialArray.chunks_contained_meta">chunks_contained_meta (deisa.ray.types.PartialArray attribute)</a>
 </li>
-        <li><a href="deisa.ray.types.html#deisa.ray.types.ArrayPerTimestep.chunks_ready_event">chunks_ready_event (deisa.ray.types.ArrayPerTimestep attribute)</a>
+        <li><a href="deisa.ray.types.html#deisa.ray.types.ArrayPerTimestep.chunks_ready_future">chunks_ready_future (deisa.ray.types.ArrayPerTimestep attribute)</a>
 </li>
-    </ul></td>
-    <td style="width: 33%; vertical-align: top;"><ul>
         <li><a href="deisa.ray.types.html#deisa.ray.types.DaskArrayData.chunks_size">chunks_size (deisa.ray.types.DaskArrayData attribute)</a>
 </li>
         <li><a href="deisa.ray.html#deisa.ray.Bridge.close">close() (deisa.ray.Bridge method)</a>
@@ -308,6 +319,16 @@
           <li><a href="deisa.ray.bridge.html#deisa.ray.bridge.Bridge.close">(deisa.ray.bridge.Bridge method)</a>
 </li>
         </ul></li>
+    </ul></td>
+    <td style="width: 33%; vertical-align: top;"><ul>
+        <li><a href="deisa.ray.html#deisa.ray.Bridge.comm">comm (deisa.ray.Bridge attribute)</a>
+
+        <ul>
+          <li><a href="deisa.ray.bridge.html#deisa.ray.bridge.Bridge.comm">(deisa.ray.bridge.Bridge attribute)</a>
+</li>
+        </ul></li>
+        <li><a href="deisa.ray.html#deisa.ray.PCASummary.components">components (deisa.ray.PCASummary attribute)</a>
+</li>
         <li><a href="deisa.ray.errors.html#deisa.ray.errors.ConfigError">ConfigError</a>
 </li>
         <li><a href="deisa.ray.errors.html#deisa.ray.errors.ContractError">ContractError</a>
@@ -363,6 +384,13 @@
 
         <ul>
           <li><a href="deisa.ray.head_node.html#module-deisa.ray.head_node">module</a>
+</li>
+        </ul></li>
+        <li>
+    deisa.ray.mergeable_pca
+
+        <ul>
+          <li><a href="deisa.ray.mergeable_pca.html#module-deisa.ray.mergeable_pca">module</a>
 </li>
         </ul></li>
     </ul></td>
@@ -432,12 +460,24 @@
   <h2>F</h2>
   <table style="width: 100%" class="indextable genindextable"><tr>
     <td style="width: 33%; vertical-align: top;"><ul>
-        <li><a href="deisa.ray.scheduling_actor.html#deisa.ray.scheduling_actor.NodeActorBase.feedback">feedback (deisa.ray.scheduling_actor.NodeActorBase attribute)</a>
+        <li><a href="deisa.ray.scheduling_actor.html#deisa.ray.scheduling_actor.NodeActorBase.finalization_lock">finalization_lock (deisa.ray.scheduling_actor.NodeActorBase attribute)</a>
 </li>
-    </ul></td>
-    <td style="width: 33%; vertical-align: top;"><ul>
         <li><a href="deisa.ray.scheduling_actor.html#deisa.ray.scheduling_actor.NodeActorBase.finalize_registration">finalize_registration() (deisa.ray.scheduling_actor.NodeActorBase method)</a>
 </li>
+        <li><a href="deisa.ray.mergeable_pca.html#deisa.ray.mergeable_pca.MergeablePCA.fit">fit() (deisa.ray.mergeable_pca.MergeablePCA method)</a>
+
+        <ul>
+          <li><a href="deisa.ray.html#deisa.ray.MergeablePCA.fit">(deisa.ray.MergeablePCA method)</a>
+</li>
+        </ul></li>
+    </ul></td>
+    <td style="width: 33%; vertical-align: top;"><ul>
+        <li><a href="deisa.ray.mergeable_pca.html#deisa.ray.mergeable_pca.MergeablePCA.fit_transform">fit_transform() (deisa.ray.mergeable_pca.MergeablePCA method)</a>
+
+        <ul>
+          <li><a href="deisa.ray.html#deisa.ray.MergeablePCA.fit_transform">(deisa.ray.MergeablePCA method)</a>
+</li>
+        </ul></li>
         <li><a href="deisa.ray.types.html#deisa.ray.types.DaskArrayData.fully_defined">fully_defined (deisa.ray.types.DaskArrayData attribute)</a>
 </li>
     </ul></td>
@@ -481,6 +521,32 @@
         <li><a href="deisa.ray.scheduling_actor.html#deisa.ray.scheduling_actor.NodeActorBase.head">head (deisa.ray.scheduling_actor.NodeActorBase attribute)</a>
 </li>
     </ul></td>
+    <td style="width: 33%; vertical-align: top;"><ul>
+        <li><a href="deisa.ray.html#deisa.ray.Bridge.head_actor">head_actor (deisa.ray.Bridge attribute)</a>
+
+        <ul>
+          <li><a href="deisa.ray.bridge.html#deisa.ray.bridge.Bridge.head_actor">(deisa.ray.bridge.Bridge attribute)</a>
+</li>
+        </ul></li>
+    </ul></td>
+  </tr></table>
+</section>
+
+<section id="I" class="genindex-section">
+  <h2>I</h2>
+  <table style="width: 100%" class="indextable genindextable"><tr>
+    <td style="width: 33%; vertical-align: top;"><ul>
+        <li><a href="deisa.ray.mergeable_pca.html#deisa.ray.mergeable_pca.MergeablePCA.inverse_transform">inverse_transform() (deisa.ray.mergeable_pca.MergeablePCA method)</a>
+
+        <ul>
+          <li><a href="deisa.ray.html#deisa.ray.MergeablePCA.inverse_transform">(deisa.ray.MergeablePCA method)</a>
+</li>
+        </ul></li>
+    </ul></td>
+    <td style="width: 33%; vertical-align: top;"><ul>
+        <li><a href="deisa.ray.scheduling_actor.html#deisa.ray.scheduling_actor.NodeActorBase.is_finalized">is_finalized (deisa.ray.scheduling_actor.NodeActorBase attribute)</a>
+</li>
+    </ul></td>
   </tr></table>
 </section>
 
@@ -490,8 +556,22 @@
     <td style="width: 33%; vertical-align: top;"><ul>
         <li><a href="deisa.ray.types.html#deisa.ray.types.ArrayPerTimestep.local_chunks">local_chunks (deisa.ray.types.ArrayPerTimestep attribute)</a>
 </li>
+        <li><a href="deisa.ray.scheduling_actor.html#deisa.ray.scheduling_actor.NodeActorBase.local_nb_chunks">local_nb_chunks (deisa.ray.scheduling_actor.NodeActorBase attribute)</a>
+</li>
+        <li><a href="deisa.ray.html#deisa.ray.local_pca">local_pca() (in module deisa.ray)</a>
+
+        <ul>
+          <li><a href="deisa.ray.mergeable_pca.html#deisa.ray.mergeable_pca.local_pca">(in module deisa.ray.mergeable_pca)</a>
+</li>
+        </ul></li>
     </ul></td>
     <td style="width: 33%; vertical-align: top;"><ul>
+        <li><a href="deisa.ray.html#deisa.ray.local_pca_from_chunk">local_pca_from_chunk() (in module deisa.ray)</a>
+
+        <ul>
+          <li><a href="deisa.ray.mergeable_pca.html#deisa.ray.mergeable_pca.local_pca_from_chunk">(in module deisa.ray.mergeable_pca)</a>
+</li>
+        </ul></li>
         <li><a href="deisa.ray.utils.html#deisa.ray.utils.log">log() (in module deisa.ray.utils)</a>
 </li>
     </ul></td>
@@ -502,6 +582,26 @@
   <h2>M</h2>
   <table style="width: 100%" class="indextable genindextable"><tr>
     <td style="width: 33%; vertical-align: top;"><ul>
+        <li><a href="deisa.ray.html#deisa.ray.PCASummary.mean">mean (deisa.ray.PCASummary attribute)</a>
+</li>
+        <li><a href="deisa.ray.html#deisa.ray.merge_pca">merge_pca() (in module deisa.ray)</a>
+
+        <ul>
+          <li><a href="deisa.ray.mergeable_pca.html#deisa.ray.mergeable_pca.merge_pca">(in module deisa.ray.mergeable_pca)</a>
+</li>
+        </ul></li>
+        <li><a href="deisa.ray.html#deisa.ray.merge_tree">merge_tree() (in module deisa.ray)</a>
+
+        <ul>
+          <li><a href="deisa.ray.mergeable_pca.html#deisa.ray.mergeable_pca.merge_tree">(in module deisa.ray.mergeable_pca)</a>
+</li>
+        </ul></li>
+        <li><a href="deisa.ray.html#deisa.ray.MergeablePCA">MergeablePCA (class in deisa.ray)</a>
+
+        <ul>
+          <li><a href="deisa.ray.mergeable_pca.html#deisa.ray.mergeable_pca.MergeablePCA">(class in deisa.ray.mergeable_pca)</a>
+</li>
+        </ul></li>
         <li>
     module
 
@@ -515,6 +615,8 @@
           <li><a href="deisa.ray.errors.html#module-deisa.ray.errors">deisa.ray.errors</a>
 </li>
           <li><a href="deisa.ray.head_node.html#module-deisa.ray.head_node">deisa.ray.head_node</a>
+</li>
+          <li><a href="deisa.ray.mergeable_pca.html#module-deisa.ray.mergeable_pca">deisa.ray.mergeable_pca</a>
 </li>
           <li><a href="deisa.ray.scheduling_actor.html#module-deisa.ray.scheduling_actor">deisa.ray.scheduling_actor</a>
 </li>
@@ -535,16 +637,28 @@
   <h2>N</h2>
   <table style="width: 100%" class="indextable genindextable"><tr>
     <td style="width: 33%; vertical-align: top;"><ul>
+        <li><a href="deisa.ray.html#deisa.ray.PCASummary.n_samples">n_samples (deisa.ray.PCASummary attribute)</a>
+</li>
         <li><a href="deisa.ray.types.html#deisa.ray.types.DaskArrayData.name">name (deisa.ray.types.DaskArrayData attribute)</a>
 </li>
         <li><a href="deisa.ray.types.html#deisa.ray.types.DaskArrayData.nb_chunks">nb_chunks (deisa.ray.types.DaskArrayData attribute)</a>
 </li>
-        <li><a href="deisa.ray.types.html#deisa.ray.types.DaskArrayData.nb_chunks_per_dim">nb_chunks_per_dim (deisa.ray.types.DaskArrayData attribute)</a>
+        <li><a href="deisa.ray.scheduling_actor.html#deisa.ray.scheduling_actor.NodeActorBase.nb_chunks_per_dim">nb_chunks_per_dim (deisa.ray.scheduling_actor.NodeActorBase attribute)</a>
+
+        <ul>
+          <li><a href="deisa.ray.types.html#deisa.ray.types.DaskArrayData.nb_chunks_per_dim">(deisa.ray.types.DaskArrayData attribute)</a>
 </li>
+        </ul></li>
     </ul></td>
     <td style="width: 33%; vertical-align: top;"><ul>
         <li><a href="deisa.ray.types.html#deisa.ray.types.DaskArrayData.nb_scheduling_actors">nb_scheduling_actors (deisa.ray.types.DaskArrayData attribute)</a>
 </li>
+        <li><a href="deisa.ray.html#deisa.ray.Bridge.node_actor">node_actor (deisa.ray.Bridge attribute)</a>
+
+        <ul>
+          <li><a href="deisa.ray.bridge.html#deisa.ray.bridge.Bridge.node_actor">(deisa.ray.bridge.Bridge attribute)</a>
+</li>
+        </ul></li>
         <li><a href="deisa.ray.html#deisa.ray.Bridge.node_id">node_id (deisa.ray.Bridge attribute)</a>
 
         <ul>
@@ -565,10 +679,16 @@
 </li>
         <li><a href="deisa.ray.types.html#deisa.ray.types.PartialArray">PartialArray (class in deisa.ray.types)</a>
 </li>
-        <li><a href="deisa.ray.types.html#deisa.ray.types.PartialArray.per_timestep_arrays">per_timestep_arrays (deisa.ray.types.PartialArray attribute)</a>
+        <li><a href="deisa.ray.html#deisa.ray.PCASummary">PCASummary (class in deisa.ray)</a>
+
+        <ul>
+          <li><a href="deisa.ray.mergeable_pca.html#deisa.ray.mergeable_pca.PCASummary">(class in deisa.ray.mergeable_pca)</a>
 </li>
+        </ul></li>
     </ul></td>
     <td style="width: 33%; vertical-align: top;"><ul>
+        <li><a href="deisa.ray.types.html#deisa.ray.types.PartialArray.per_timestep_arrays">per_timestep_arrays (deisa.ray.types.PartialArray attribute)</a>
+</li>
         <li><a href="deisa.ray.types.html#deisa.ray.types.DaskArrayData.pos_to_ref_by_timestep">pos_to_ref_by_timestep (deisa.ray.types.DaskArrayData attribute)</a>
 </li>
         <li><a href="deisa.ray.types.html#deisa.ray.types.DaskArrayData.position_to_bridgeID">position_to_bridgeID (deisa.ray.types.DaskArrayData attribute)</a>
@@ -583,20 +703,26 @@
   <h2>R</h2>
   <table style="width: 100%" class="indextable genindextable"><tr>
     <td style="width: 33%; vertical-align: top;"><ul>
+        <li><a href="deisa.ray.mergeable_pca.html#deisa.ray.mergeable_pca.PCASummary.rank">rank (deisa.ray.mergeable_pca.PCASummary property)</a>
+
+        <ul>
+          <li><a href="deisa.ray.html#deisa.ray.PCASummary.rank">(deisa.ray.PCASummary property)</a>
+</li>
+        </ul></li>
         <li><a href="deisa.ray.scheduling_actor.html#deisa.ray.scheduling_actor.NodeActorBase.ready">ready() (deisa.ray.scheduling_actor.NodeActorBase method)</a>
 </li>
         <li><a href="deisa.ray.types.html#deisa.ray.types.PartialArray.ready_event">ready_event (deisa.ray.types.PartialArray attribute)</a>
 </li>
         <li><a href="deisa.ray.types.html#deisa.ray.types.GraphInfo.refs">refs (deisa.ray.types.GraphInfo attribute)</a>
 </li>
+    </ul></td>
+    <td style="width: 33%; vertical-align: top;"><ul>
         <li><a href="deisa.ray.html#deisa.ray.Deisa.register">register() (deisa.ray.Deisa method)</a>
 
         <ul>
           <li><a href="deisa.ray.window_handler.html#deisa.ray.window_handler.Deisa.register">(deisa.ray.window_handler.Deisa method)</a>
 </li>
         </ul></li>
-    </ul></td>
-    <td style="width: 33%; vertical-align: top;"><ul>
         <li><a href="deisa.ray.html#deisa.ray.Deisa.register_callback">register_callback() (deisa.ray.Deisa method)</a>
 
         <ul>
@@ -619,20 +745,24 @@
 </li>
         <li><a href="deisa.ray.types.html#deisa.ray.types.ScheduledByOtherActor">ScheduledByOtherActor (class in deisa.ray.types)</a>
 </li>
-    </ul></td>
-    <td style="width: 33%; vertical-align: top;"><ul>
         <li><a href="deisa.ray.html#deisa.ray.Bridge.send">send() (deisa.ray.Bridge method)</a>
 
         <ul>
           <li><a href="deisa.ray.bridge.html#deisa.ray.bridge.Bridge.send">(deisa.ray.bridge.Bridge method)</a>
 </li>
         </ul></li>
+    </ul></td>
+    <td style="width: 33%; vertical-align: top;"><ul>
         <li><a href="deisa.ray.html#deisa.ray.Deisa.set">set() (deisa.ray.Deisa method)</a>
 
         <ul>
           <li><a href="deisa.ray.window_handler.html#deisa.ray.window_handler.Deisa.set">(deisa.ray.window_handler.Deisa method)</a>
 </li>
         </ul></li>
+        <li><a href="deisa.ray.scheduling_actor.html#deisa.ray.scheduling_actor.NodeActorBase.should_persist">should_persist (deisa.ray.scheduling_actor.NodeActorBase attribute)</a>
+</li>
+        <li><a href="deisa.ray.html#deisa.ray.PCASummary.singular_values">singular_values (deisa.ray.PCASummary attribute)</a>
+</li>
     </ul></td>
   </tr></table>
 </section>
@@ -642,6 +772,8 @@
   <table style="width: 100%" class="indextable genindextable"><tr>
     <td style="width: 33%; vertical-align: top;"><ul>
         <li><a href="deisa.ray.types.html#deisa.ray.types.DeisaArray.timestep">timestep (deisa.ray.types.DeisaArray property)</a>
+</li>
+        <li><a href="deisa.ray.html#deisa.ray.Timestep">Timestep (in module deisa.ray)</a>
 </li>
         <li><a href="deisa.ray.types.html#deisa.ray.types.DeisaArray.to_hdf5">to_hdf5() (deisa.ray.types.DeisaArray method)</a>
 
@@ -653,6 +785,12 @@
     <td style="width: 33%; vertical-align: top;"><ul>
         <li><a href="deisa.ray.types.html#deisa.ray.types.DeisaArray.to_zarr">to_zarr() (deisa.ray.types.DeisaArray method)</a>
 </li>
+        <li><a href="deisa.ray.mergeable_pca.html#deisa.ray.mergeable_pca.MergeablePCA.transform">transform() (deisa.ray.mergeable_pca.MergeablePCA method)</a>
+
+        <ul>
+          <li><a href="deisa.ray.html#deisa.ray.MergeablePCA.transform">(deisa.ray.MergeablePCA method)</a>
+</li>
+        </ul></li>
     </ul></td>
   </tr></table>
 </section>

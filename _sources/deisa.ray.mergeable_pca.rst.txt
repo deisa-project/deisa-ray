@@ -1,0 +1,6 @@
+deisa.ray.mergeable\_pca module
+===============================
+
+.. automodule:: deisa.ray.mergeable_pca
+   :members:
+   :show-inheritance:

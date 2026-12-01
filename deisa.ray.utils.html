@@ -204,6 +204,7 @@
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.config.html">deisa.ray.config module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.errors.html">deisa.ray.errors module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.head_node.html">deisa.ray.head_node module</a></li>
+<li class="toctree-l2"><a class="reference internal" href="deisa.ray.mergeable_pca.html">deisa.ray.mergeable_pca module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.scheduling_actor.html">deisa.ray.scheduling_actor module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.types.html">deisa.ray.types module</a></li>
 <li class="toctree-l2 current current-page"><a class="current reference internal" href="#">deisa.ray.utils module</a></li>
@@ -251,6 +252,9 @@
         <article role="main" id="furo-main-content">
           <section id="module-deisa.ray.utils">
 <span id="deisa-ray-utils-module"></span><h1>deisa.ray.utils module<a class="headerlink" href="#module-deisa.ray.utils" title="Link to this heading">¶</a></h1>
+<p>Helpers shared by the bridge, the actors, and the schedulers.</p>
+<p>These functions centralize Ray connection lookup, actor placement options, and
+the small amount of debug logging used by the package.</p>
 <dl class="py function">
 <dt class="sig sig-object py" id="deisa.ray.utils.get_head_actor_options">
 <span class="sig-prename descclassname"><span class="pre">deisa.ray.utils.</span></span><span class="sig-name descname"><span class="pre">get_head_actor_options</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">dict</span></span></span><a class="reference internal" href="_modules/deisa/ray/utils.html#get_head_actor_options"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#deisa.ray.utils.get_head_actor_options" title="Link to this definition">¶</a></dt>
@@ -291,13 +295,15 @@ from being blocked when gathering many references.</p>
 </dd>
 </dl>
 <p class="rubric">Notes</p>
-<p>This function queries Ray’s state API to find the head node. It assumes
-there is exactly one head node in the cluster.</p>
+<p>The head node is the one carrying the <code class="docutils literal notranslate"><span class="pre">node:__internal_head__</span></code> resource.
+This is read from the GCS node table, which is available with a plain
+<code class="docutils literal notranslate"><span class="pre">ray</span></code> install. It deliberately avoids <code class="docutils literal notranslate"><span class="pre">ray.util.state</span></code> because that
+dashboard-backed API requires the optional <code class="docutils literal notranslate"><span class="pre">ray[default]</span></code> dependencies.</p>
 </dd></dl>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="deisa.ray.utils.get_node_actor_options">
-<span class="sig-prename descclassname"><span class="pre">deisa.ray.utils.</span></span><span class="sig-name descname"><span class="pre">get_node_actor_options</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">namespace</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="_modules/deisa/ray/utils.html#get_node_actor_options"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#deisa.ray.utils.get_node_actor_options" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">deisa.ray.utils.</span></span><span class="sig-name descname"><span class="pre">get_node_actor_options</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">namespace</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="_modules/deisa/ray/utils.html#get_node_actor_options"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#deisa.ray.utils.get_node_actor_options" title="Link to this definition">¶</a></dt>
 <dd><p>Return Ray options used to create (or get) a node scheduling actor.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -329,9 +335,15 @@ and used mainly as a coordination point.</p></li>
 <dt class="sig sig-object py" id="deisa.ray.utils.get_ray_address">
 <span class="sig-prename descclassname"><span class="pre">deisa.ray.utils.</span></span><span class="sig-name descname"><span class="pre">get_ray_address</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span></span><a class="reference internal" href="_modules/deisa/ray/utils.html#get_ray_address"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#deisa.ray.utils.get_ray_address" title="Link to this definition">¶</a></dt>
 <dd><p>Return the explicit Ray address for the current process when available.</p>
+<p>The address is read from <code class="docutils literal notranslate"><span class="pre">DEISA_RAY_ADDRESS</span></code> first, then from Ray’s own
+<code class="docutils literal notranslate"><span class="pre">RAY_ADDRESS</span></code>. If neither is set, the GCS address of an already
+initialized Ray runtime is returned, and <code class="docutils literal notranslate"><span class="pre">None</span></code> is returned when Ray has
+not been initialized.</p>
+<p class="rubric">Notes</p>
 <p>Ray’s local autodiscovery is process-global and can see clusters started by
-other pytest-xdist workers. Prefer explicit addresses so state API calls and
-lazy ray.init() connect to the cluster this process is already using.</p>
+other pytest-xdist workers. Preferring explicit addresses ensures that
+lazy <code class="docutils literal notranslate"><span class="pre">ray.init()</span></code> calls connect to the cluster this process is already
+using.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -361,11 +373,12 @@ Default is 180.</p></li>
 </dd>
 </dl>
 <p class="rubric">Notes</p>
-<p>The function uses exponential backoff with jitter for retries. The delay
-starts at 0.2 seconds and increases by a factor of 1.5 up to a maximum
-of 5.0 seconds. A small random jitter (0-0.1 seconds) is added to avoid
-thundering herd problems. The function more or less corresponds to 3 retries
-since each try times out after 60 seconds by default.</p>
+<p>The function uses exponential backoff with jitter for retries. The base
+delay starts at 0.2 seconds and grows by a factor of 1.5 up to a maximum
+of 5.0 seconds, and a random jitter of 0 to 0.1 seconds is added to avoid
+thundering-herd effects. The loop stops as soon as either the actor is
+ready or <code class="docutils literal notranslate"><span class="pre">deadline_s</span></code> seconds have elapsed. Note that the wait between
+attempts uses the blocking <code class="docutils literal notranslate"><span class="pre">time.sleep</span></code> rather than <code class="docutils literal notranslate"><span class="pre">asyncio.sleep</span></code>.</p>
 </dd></dl>
 
 <dl class="py function">

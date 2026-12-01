@@ -204,6 +204,7 @@
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.config.html">deisa.ray.config module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.errors.html">deisa.ray.errors module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.head_node.html">deisa.ray.head_node module</a></li>
+<li class="toctree-l2"><a class="reference internal" href="deisa.ray.mergeable_pca.html">deisa.ray.mergeable_pca module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.scheduling_actor.html">deisa.ray.scheduling_actor module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.types.html">deisa.ray.types module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.utils.html">deisa.ray.utils module</a></li>
@@ -261,19 +262,19 @@ network interface named <code class="docutils literal notranslate"><span class="
 pick a free port, and writes both values to <code class="docutils literal notranslate"><span class="pre">comm_rdzv.json</span></code>. All other
 ranks wait until that file exists, then read it and reuse the same rendezvous
 endpoint.</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">rdzv</span> <span class="o">=</span> <span class="s2">&quot;./comm_rdzv.json&quot;</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">rdzv</span> <span class="o">=</span> <span class="s2">"./comm_rdzv.json"</span>
 <span class="k">if</span> <span class="n">rank</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
     <span class="n">ip</span> <span class="o">=</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">check_output</span><span class="p">(</span>
-        <span class="s2">&quot;ip -o -4 addr show hsn0 | awk &#39;{print $4}&#39; | cut -d/ -f1&quot;</span><span class="p">,</span>
+        <span class="s2">"ip -o -4 addr show hsn0 | awk '{print $4}' | cut -d/ -f1"</span><span class="p">,</span>
         <span class="n">shell</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">text</span><span class="o">=</span><span class="kc">True</span>
     <span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
     <span class="n">s</span> <span class="o">=</span> <span class="n">socket</span><span class="o">.</span><span class="n">socket</span><span class="p">();</span> <span class="n">s</span><span class="o">.</span><span class="n">bind</span><span class="p">((</span><span class="n">ip</span><span class="p">,</span> <span class="mi">0</span><span class="p">))</span>
     <span class="n">port</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">getsockname</span><span class="p">()[</span><span class="mi">1</span><span class="p">];</span> <span class="n">s</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
-    <span class="n">json</span><span class="o">.</span><span class="n">dump</span><span class="p">({</span><span class="s2">&quot;ip&quot;</span><span class="p">:</span> <span class="n">ip</span><span class="p">,</span> <span class="s2">&quot;port&quot;</span><span class="p">:</span> <span class="n">port</span><span class="p">},</span> <span class="nb">open</span><span class="p">(</span><span class="n">rdzv</span><span class="p">,</span> <span class="s2">&quot;w&quot;</span><span class="p">))</span>
+    <span class="n">json</span><span class="o">.</span><span class="n">dump</span><span class="p">({</span><span class="s2">"ip"</span><span class="p">:</span> <span class="n">ip</span><span class="p">,</span> <span class="s2">"port"</span><span class="p">:</span> <span class="n">port</span><span class="p">},</span> <span class="nb">open</span><span class="p">(</span><span class="n">rdzv</span><span class="p">,</span> <span class="s2">"w"</span><span class="p">))</span>
 <span class="k">else</span><span class="p">:</span>
     <span class="k">while</span> <span class="ow">not</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">rdzv</span><span class="p">):</span> <span class="n">time</span><span class="o">.</span><span class="n">sleep</span><span class="p">(</span><span class="mf">0.1</span><span class="p">)</span>
 <span class="n">data</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="nb">open</span><span class="p">(</span><span class="n">rdzv</span><span class="p">))</span>
-<span class="n">master_addr</span><span class="p">,</span> <span class="n">master_port</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="s2">&quot;ip&quot;</span><span class="p">],</span> <span class="n">data</span><span class="p">[</span><span class="s2">&quot;port&quot;</span><span class="p">]</span>
+<span class="n">master_addr</span><span class="p">,</span> <span class="n">master_port</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="s2">"ip"</span><span class="p">],</span> <span class="n">data</span><span class="p">[</span><span class="s2">"port"</span><span class="p">]</span>
 </pre></div>
 </div>
 </section>

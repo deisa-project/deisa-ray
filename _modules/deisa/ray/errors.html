@@ -203,6 +203,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../deisa.ray.config.html">deisa.ray.config module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../deisa.ray.errors.html">deisa.ray.errors module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../deisa.ray.head_node.html">deisa.ray.head_node module</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../deisa.ray.mergeable_pca.html">deisa.ray.mergeable_pca module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../deisa.ray.scheduling_actor.html">deisa.ray.scheduling_actor module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../deisa.ray.types.html">deisa.ray.types module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../deisa.ray.utils.html">deisa.ray.utils module</a></li>
@@ -243,24 +244,35 @@
         </div>
         <article role="main" id="furo-main-content">
           <h1>Source code for deisa.ray.errors</h1><div class="highlight"><pre>
-<span></span><span class="kn">import</span><span class="w"> </span><span class="nn">traceback</span>
+<span></span><span class="sd">"""Exception types and the default error reporter used across deisa-ray.</span>
+
+<span class="sd">:class:`ContractError` is raised when the simulation sends data in a way the</span>
+<span class="sd">analytics side cannot accept, for example a chunk for an array that was never</span>
+<span class="sd">declared. :class:`ConfigError` reports unsupported configuration values.</span>
+<span class="sd">"""</span>
+
 <span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">traceback</span>
 
 
 <div class="viewcode-block" id="ContractError">
 <a class="viewcode-back" href="../../../deisa.ray.errors.html#deisa.ray.errors.ContractError">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">ContractError</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;Exception raised when a contract or invariant is violated.&quot;&quot;&quot;</span>
+<span class="w">    </span><span class="sd">"""Exception raised when a contract or invariant is violated.</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">message</span><span class="o">=</span><span class="s2">&quot;Contract not satisfied.&quot;</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    The bridge layer re-raises this exception to the simulation so that a</span>
+<span class="sd">    misconfigured array or chunk is reported instead of being silently dropped.</span>
+<span class="sd">    """</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">message</span><span class="o">=</span><span class="s2">"Contract not satisfied."</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""</span>
 <span class="sd">        Initialize the contract error.</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
 <span class="sd">        message : str, optional</span>
 <span class="sd">            Human-readable explanation of the violated contract.</span>
-<span class="sd">        &quot;&quot;&quot;</span>
+<span class="sd">        """</span>
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">message</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">message</span> <span class="o">=</span> <span class="n">message</span></div>
 
@@ -269,14 +281,12 @@
 <div class="viewcode-block" id="ConfigError">
 <a class="viewcode-back" href="../../../deisa.ray.errors.html#deisa.ray.errors.ConfigError">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">ConfigError</span><span class="p">(</span><span class="ne">RuntimeError</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;Raised when configuration is mutated after it has been locked.&quot;&quot;&quot;</span>
-
-    <span class="k">pass</span></div>
+<span class="w">    </span><span class="sd">"""Raised when a configuration value is missing, malformed, or unsupported."""</span></div>
 
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_default_exception_handler</span><span class="p">(</span><span class="n">e</span><span class="p">:</span> <span class="ne">BaseException</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Print an exception traceback to stderr.</span>
 
 <span class="sd">    Parameters</span>
@@ -288,7 +298,7 @@
 <span class="sd">    -------</span>
 <span class="sd">    None</span>
 <span class="sd">        The exception is reported for debugging and not re-raised.</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    """</span>
     <span class="n">traceback</span><span class="o">.</span><span class="n">print_exc</span><span class="p">(</span><span class="n">file</span><span class="o">=</span><span class="n">sys</span><span class="o">.</span><span class="n">stderr</span><span class="p">)</span>
     <span class="nb">print</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="n">file</span><span class="o">=</span><span class="n">sys</span><span class="o">.</span><span class="n">stderr</span><span class="p">)</span>
 </pre></div>

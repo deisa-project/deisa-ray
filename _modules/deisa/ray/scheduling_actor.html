@@ -203,6 +203,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../deisa.ray.config.html">deisa.ray.config module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../deisa.ray.errors.html">deisa.ray.errors module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../deisa.ray.head_node.html">deisa.ray.head_node module</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../deisa.ray.mergeable_pca.html">deisa.ray.mergeable_pca module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../deisa.ray.scheduling_actor.html">deisa.ray.scheduling_actor module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../deisa.ray.types.html">deisa.ray.types module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../deisa.ray.utils.html">deisa.ray.utils module</a></li>
@@ -243,13 +244,21 @@
         </div>
         <article role="main" id="furo-main-content">
           <h1>Source code for deisa.ray.scheduling_actor</h1><div class="highlight"><pre>
-<span></span><span class="kn">import</span><span class="w"> </span><span class="nn">pickle</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Dict</span><span class="p">,</span> <span class="n">Hashable</span>
+<span></span><span class="sd">"""Per-node actors that collect chunks and (optionally) schedule Dask graphs.</span>
 
-<span class="kn">import</span><span class="w"> </span><span class="nn">ray</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">ray.util.dask</span><span class="w"> </span><span class="kn">import</span> <span class="n">ray_dask_get</span>
+<span class="sd">Each Ray node that runs simulation bridges hosts one detached</span>
+<span class="sd">:class:`SchedulingActor`. The actor receives chunk metadata and chunk payload</span>
+<span class="sd">references from the bridges on its node, reports the node's chunks to the</span>
+<span class="sd">global head actor, and -- when distributed scheduling is enabled -- executes</span>
+<span class="sd">Dask graph partitions assigned to it by :mod:`deisa.ray._scheduler`.</span>
+<span class="sd">"""</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">asyncio</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">pickle</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Hashable</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">ray</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">deisa.ray._async_dict</span><span class="w"> </span><span class="kn">import</span> <span class="n">AsyncDict</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">deisa.ray.errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">ContractError</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">deisa.ray.types</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
@@ -263,54 +272,66 @@
     <span class="n">ScheduledByOtherActor</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">deisa.ray.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_ready_actor_with_retry</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ray.util.dask</span><span class="w"> </span><span class="kn">import</span> <span class="n">ray_dask_get</span>
 
 
 <div class="viewcode-block" id="NodeActorBase">
 <a class="viewcode-back" href="../../../deisa.ray.scheduling_actor.html#deisa.ray.scheduling_actor.NodeActorBase">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">NodeActorBase</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Actor responsible for gathering chunks and exchanging data with analytics.</span>
 
 <span class="sd">    Each node actor is associated with a specific node and is responsible for:</span>
 
-<span class="sd">    - Collecting chunks of arrays sent by simulation nodes (via :class:`Bridge`)</span>
-<span class="sd">    - Registering its owned chunks with the head node</span>
-<span class="sd">    - Providing a small key/value channel (``set``, ``get``, ``delete``) for</span>
-<span class="sd">      feedback between analytics and simulation.</span>
+<span class="sd">    - Collecting chunks of arrays sent by simulation nodes (via</span>
+<span class="sd">      :class:`~deisa.ray.bridge.Bridge`)</span>
+<span class="sd">    - Registering its owned chunks with the global head actor</span>
+<span class="sd">    - Waiting for analytics readiness before registration</span>
 
-<span class="sd">    The :class:`SchedulingActor` subclass adds graph-scheduling behaviour on</span>
-<span class="sd">    top of this base functionality.</span>
+<span class="sd">    Feedback is not stored here: it lives on the head actor. The</span>
+<span class="sd">    :class:`SchedulingActor` subclass adds graph-scheduling behaviour on top</span>
+<span class="sd">    of this base functionality.</span>
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
-<span class="sd">    actor_id : int</span>
-<span class="sd">        Unique identifier for this node actor, typically derived from the node</span>
-<span class="sd">        ID.</span>
+<span class="sd">    actor_id : ActorID</span>
+<span class="sd">        Unique identifier for this node actor. In current use this is the Ray</span>
+<span class="sd">        node ID string, which keeps the actor (and its name) unique per node.</span>
+<span class="sd">    arrays_metadata : dict[str, dict], optional</span>
+<span class="sd">        Reserved for future use; it is accepted but currently ignored.</span>
 
 <span class="sd">    Attributes</span>
 <span class="sd">    ----------</span>
-<span class="sd">    actor_id : int</span>
+<span class="sd">    actor_id : ActorID</span>
 <span class="sd">        The unique identifier for this node actor.</span>
 <span class="sd">    actor_handle : RayActorHandle</span>
-<span class="sd">        Handle to this actor instance.</span>
+<span class="sd">        Handle to this actor instance, obtained from the Ray runtime.</span>
 <span class="sd">    head : RayActorHandle</span>
 <span class="sd">        Handle to the head node (:class:`~deisa.ray.head_node.HeadNodeActor`).</span>
 <span class="sd">    partial_arrays : AsyncDict[str, PartialArray]</span>
 <span class="sd">        Per-array containers that capture metadata and chunk references owned</span>
 <span class="sd">        by this node actor.</span>
-<span class="sd">    feedback : dict</span>
-<span class="sd">        Dictionary for storing feedback values shared between analytics and</span>
-<span class="sd">        simulation.</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    should_persist : dict[Hashable, bool]</span>
+<span class="sd">        Reserved flag map; it is initialized but not currently used.</span>
+<span class="sd">    is_finalized : bool</span>
+<span class="sd">        Whether :meth:`finalize_registration` has already run.</span>
+<span class="sd">    finalization_lock : asyncio.Lock</span>
+<span class="sd">        Serializes concurrent finalization calls from bridges on this node.</span>
+<span class="sd">    local_nb_chunks : dict[str, int]</span>
+<span class="sd">        Number of chunks of each array owned by this physical node.</span>
+<span class="sd">    nb_chunks_per_dim : dict[str, tuple[int, ...]]</span>
+<span class="sd">        Global chunk-grid shape derived from the metadata of each array.</span>
+<span class="sd">    """</span>
 
-    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">actor_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">arrays_metadata</span><span class="p">:</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Dict</span><span class="p">]</span> <span class="o">=</span> <span class="p">{})</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">actor_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">arrays_metadata</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">]</span> <span class="o">=</span> <span class="p">{})</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""</span>
 <span class="sd">        Initialize the base node actor, register with the head, and prime state.</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
-<span class="sd">        actor_id : int</span>
-<span class="sd">            Unique identifier for this node actor (typically the node ID).</span>
+<span class="sd">        actor_id : ActorID</span>
+<span class="sd">            Unique identifier for this node actor. Current callers pass the</span>
+<span class="sd">            Ray node ID string.</span>
 <span class="sd">        arrays_metadata : dict, optional</span>
 <span class="sd">            Reserved for future use; currently unused. Default is ``{}``.</span>
 
@@ -318,22 +339,21 @@
 <span class="sd">        -----</span>
 <span class="sd">        Registers the actor with the head node immediately so it can start</span>
 <span class="sd">        receiving metadata and chunk notifications.</span>
-<span class="sd">        &quot;&quot;&quot;</span>
+<span class="sd">        """</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">actor_id</span> <span class="o">=</span> <span class="n">actor_id</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">actor_handle</span> <span class="o">=</span> <span class="n">ray</span><span class="o">.</span><span class="n">get_runtime_context</span><span class="p">()</span><span class="o">.</span><span class="n">current_actor</span>
 
-        <span class="bp">self</span><span class="o">.</span><span class="n">head</span> <span class="o">=</span> <span class="k">await</span> <span class="n">get_ready_actor_with_retry</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">&quot;simulation_head&quot;</span><span class="p">,</span> <span class="n">namespace</span><span class="o">=</span><span class="s2">&quot;deisa_ray&quot;</span><span class="p">)</span>
-        <span class="c1"># TODO this function adds to self.scheduling_actors of the head node. But that attribute</span>
-        <span class="c1"># is only used in the method `list_scheduling_actors` of the head node. That method</span>
-        <span class="c1"># is only called by _scheduler.py and in `schedule_graph` of the scheduling actor.</span>
-        <span class="c1"># therefore it could be moved to the case of the distributed scheduler.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">head</span> <span class="o">=</span> <span class="k">await</span> <span class="n">get_ready_actor_with_retry</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"simulation_head"</span><span class="p">,</span> <span class="n">namespace</span><span class="o">=</span><span class="s2">"deisa_ray"</span><span class="p">)</span>
+        <span class="c1"># Registering with the head is only needed by the distributed</span>
+        <span class="c1"># scheduler (which asks the head for the actor map), but doing it</span>
+        <span class="c1"># unconditionally keeps actor discovery uniform and idempotent.</span>
         <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">head</span><span class="o">.</span><span class="n">register_scheduling_actor</span><span class="o">.</span><span class="n">remote</span><span class="p">(</span><span class="n">actor_id</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">actor_handle</span><span class="p">)</span>
 
-        <span class="c1"># Keeps track of array metadata AND ref per timestep.</span>
-        <span class="c1"># TODO: I think these two responsabilities could be separated.</span>
+        <span class="c1"># Per-array metadata and per-timestep chunk references are currently</span>
+        <span class="c1"># kept together in PartialArray; splitting them is a possible refactor.</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">partial_arrays</span><span class="p">:</span> <span class="n">AsyncDict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">PartialArray</span><span class="p">]</span> <span class="o">=</span> <span class="n">AsyncDict</span><span class="p">()</span>
 
-        <span class="bp">self</span><span class="o">.</span><span class="n">should_persist</span><span class="p">:</span> <span class="n">Dict</span><span class="p">[</span><span class="n">Hashable</span><span class="p">,</span> <span class="nb">bool</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">should_persist</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="n">Hashable</span><span class="p">,</span> <span class="nb">bool</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">is_finalized</span> <span class="o">=</span> <span class="kc">False</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">finalization_lock</span> <span class="o">=</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">Lock</span><span class="p">()</span>
         <span class="c1"># the number of chunks per array that a physical node (and therefore this actor) owns.</span>
@@ -341,7 +361,7 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">nb_chunks_per_dim</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="o">...</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{}</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_create_or_retrieve_partial_array</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">array_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">PartialArray</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">        </span><span class="sd">"""</span>
 <span class="sd">        Return the partial-array container for ``array_name``, creating it if missing.</span>
 
 <span class="sd">        Parameters</span>
@@ -353,7 +373,7 @@
 <span class="sd">        -------</span>
 <span class="sd">        PartialArray</span>
 <span class="sd">            Container tracking metadata and per-timestep chunks.</span>
-<span class="sd">        &quot;&quot;&quot;</span>
+<span class="sd">        """</span>
         <span class="k">if</span> <span class="n">array_name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">partial_arrays</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">partial_arrays</span><span class="p">[</span><span class="n">array_name</span><span class="p">]</span> <span class="o">=</span> <span class="n">PartialArray</span><span class="p">()</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">local_nb_chunks</span><span class="p">[</span><span class="n">array_name</span><span class="p">]</span> <span class="o">=</span> <span class="mi">0</span>
@@ -369,7 +389,7 @@
         <span class="n">global_shape</span><span class="p">,</span>
         <span class="n">chunk_position</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">        </span><span class="sd">"""</span>
 <span class="sd">        Register metadata for a chunk owned by this node actor.</span>
 
 <span class="sd">        Parameters</span>
@@ -379,7 +399,7 @@
 <span class="sd">        array_name : str</span>
 <span class="sd">            Name of the array the chunk belongs to.</span>
 <span class="sd">        chunk_shape : tuple[int, ...]</span>
-<span class="sd">            Shape of this bridge&#39;s chunk.</span>
+<span class="sd">            Shape of this bridge's chunk.</span>
 <span class="sd">        global_shape : tuple[int, ...]</span>
 <span class="sd">            Full shape of the distributed array.</span>
 <span class="sd">        chunk_position : tuple[int, ...]</span>
@@ -390,7 +410,7 @@
 <span class="sd">        AssertionError</span>
 <span class="sd">            If the derived global chunk grid for ``array_name`` is</span>
 <span class="sd">            inconsistent with earlier registrations.</span>
-<span class="sd">        &quot;&quot;&quot;</span>
+<span class="sd">        """</span>
         <span class="n">partial_array</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_create_or_retrieve_partial_array</span><span class="p">(</span><span class="n">array_name</span><span class="p">)</span>
 
         <span class="c1"># add metadata for this array</span>
@@ -406,15 +426,16 @@
             <span class="bp">self</span><span class="o">.</span><span class="n">nb_chunks_per_dim</span><span class="p">[</span><span class="n">array_name</span><span class="p">]</span> <span class="o">=</span> <span class="n">nb_chunks_per_dim</span></div>
 
 
-    <span class="c1"># it also should be blocking in the sense that all bridges should call it, but only the first one should trigger the registration with the head actor,</span>
-    <span class="c1"># and all other bridges in the meantime should wait for the registration to be done without proceeding further.</span>
+    <span class="c1"># Blocking for all bridges on this node: only the first caller performs</span>
+    <span class="c1"># registration with the head actor, while the others wait on the lock and</span>
+    <span class="c1"># then return immediately once ``is_finalized`` is set.</span>
 <div class="viewcode-block" id="NodeActorBase.finalize_registration">
 <a class="viewcode-back" href="../../../deisa.ray.scheduling_actor.html#deisa.ray.scheduling_actor.NodeActorBase.finalize_registration">[docs]</a>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">finalize_registration</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
-<span class="sd">        Publish this node actor&#39;s registered chunk ownership to the head actor.</span>
+<span class="w">        </span><span class="sd">"""</span>
+<span class="sd">        Publish this node actor's registered chunk ownership to the head actor.</span>
 
 <span class="sd">        Returns</span>
 <span class="sd">        -------</span>
@@ -433,7 +454,7 @@
 <span class="sd">        The method waits until analytics has signaled readiness before</span>
 <span class="sd">        registering partial arrays. A lock ensures concurrent calls from</span>
 <span class="sd">        multiple bridges sharing the same actor perform registration once.</span>
-<span class="sd">        &quot;&quot;&quot;</span>
+<span class="sd">        """</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">is_finalized</span><span class="p">:</span>
             <span class="k">return</span>
 
@@ -447,7 +468,7 @@
                 <span class="c1"># since this method is called after barrier, we are sure all the chunks have been registered.</span>
                 <span class="n">local_chunks</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">local_nb_chunks</span><span class="p">[</span><span class="n">name</span><span class="p">]</span>
                 <span class="k">assert</span> <span class="nb">len</span><span class="p">(</span><span class="n">partial_array</span><span class="o">.</span><span class="n">chunks_contained_meta</span><span class="p">)</span> <span class="o">==</span> <span class="n">local_chunks</span><span class="p">,</span> <span class="p">(</span>
-                    <span class="s2">&quot;Sanity check failed: number of registered chunks does not match expected count for this node.&quot;</span>
+                    <span class="s2">"Sanity check failed: number of registered chunks does not match expected count for this node."</span>
                 <span class="p">)</span>
 
                 <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">head</span><span class="o">.</span><span class="n">register_partial_array</span><span class="o">.</span><span class="n">options</span><span class="p">(</span><span class="n">enable_task_events</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span><span class="o">.</span><span class="n">remote</span><span class="p">(</span>
@@ -463,7 +484,7 @@
 <div class="viewcode-block" id="NodeActorBase.ready">
 <a class="viewcode-back" href="../../../deisa.ray.scheduling_actor.html#deisa.ray.scheduling_actor.NodeActorBase.ready">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">ready</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">        </span><span class="sd">"""</span>
 <span class="sd">        Check if the node actor is ready.</span>
 
 <span class="sd">        Returns</span>
@@ -478,11 +499,10 @@
 <span class="sd">        successfully initialized and is ready to receive requests. It is</span>
 <span class="sd">        used by `get_ready_actor_with_retry` to ensure the actor is</span>
 <span class="sd">        operational before returning its handle.</span>
-<span class="sd">        &quot;&quot;&quot;</span>
-        <span class="k">pass</span></div>
+<span class="sd">        """</span></div>
 
 
-    <span class="c1"># TODO: refactor from here</span>
+    <span class="c1"># ------------------------------------------------------------------ chunk ingestion</span>
 <div class="viewcode-block" id="NodeActorBase.add_chunk">
 <a class="viewcode-back" href="../../../deisa.ray.scheduling_actor.html#deisa.ray.scheduling_actor.NodeActorBase.add_chunk">[docs]</a>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">add_chunk</span><span class="p">(</span>
@@ -493,7 +513,7 @@
         <span class="n">dtype</span><span class="p">,</span>
         <span class="n">timestep</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">        </span><span class="sd">"""</span>
 <span class="sd">        Add a chunk of data to this node actor.</span>
 
 <span class="sd">        This method is called by Bridge instances to send chunks of arrays</span>
@@ -534,14 +554,14 @@
 <span class="sd">           actor via :meth:`HeadNodeActor.chunks_ready`.</span>
 <span class="sd">        4. Pickles stored refs to drop in-memory handles and free memory.</span>
 <span class="sd">        5. Signals or waits on the per-timestep event so callers block until</span>
-<span class="sd">           the node&#39;s share of chunks for the timestep is complete.</span>
-<span class="sd">        &quot;&quot;&quot;</span>
+<span class="sd">           the node's share of chunks for the timestep is complete.</span>
+<span class="sd">        """</span>
         <span class="k">if</span> <span class="n">array_name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">partial_arrays</span><span class="p">:</span>
             <span class="c1"># respect contract at the beginning</span>
             <span class="k">raise</span> <span class="n">ContractError</span><span class="p">(</span>
-                <span class="sa">f</span><span class="s2">&quot;User requested to add chunk for </span><span class="si">{</span><span class="n">array_name</span><span class="si">}</span><span class="s2"> but this array has &quot;</span>
-                <span class="sa">f</span><span class="s2">&quot;not been described. Please call register_array(</span><span class="si">{</span><span class="n">array_name</span><span class="si">}</span><span class="s2">) before calling&quot;</span>
-                <span class="s2">&quot;add_chunk().&quot;</span>
+                <span class="sa">f</span><span class="s2">"User requested to add chunk for </span><span class="si">{</span><span class="n">array_name</span><span class="si">}</span><span class="s2"> but this array has "</span>
+                <span class="sa">f</span><span class="s2">"not been described. Please call register_array(</span><span class="si">{</span><span class="n">array_name</span><span class="si">}</span><span class="s2">) before calling"</span>
+                <span class="s2">"add_chunk()."</span>
             <span class="p">)</span>
         <span class="n">partial_array</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">partial_arrays</span><span class="p">[</span><span class="n">array_name</span><span class="p">]</span>
 
@@ -567,7 +587,8 @@
                 <span class="n">pos_to_ref</span><span class="p">[</span><span class="n">partial_array</span><span class="o">.</span><span class="n">bid_to_pos</span><span class="p">[</span><span class="n">bridge_id</span><span class="p">]]</span> <span class="o">=</span> <span class="n">ref</span>
                 <span class="n">array_timestep</span><span class="o">.</span><span class="n">local_chunks</span><span class="p">[</span><span class="n">bridge_id</span><span class="p">]</span> <span class="o">=</span> <span class="n">pickle</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">ref</span><span class="p">)</span>
 
-            <span class="c1"># TODO rename</span>
+            <span class="c1"># The head call is named "chunks_ready" even though this actor is</span>
+            <span class="c1"># reporting its own chunks; it records them and detects completion.</span>
             <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">head</span><span class="o">.</span><span class="n">chunks_ready</span><span class="o">.</span><span class="n">options</span><span class="p">(</span><span class="n">enable_task_events</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span><span class="o">.</span><span class="n">remote</span><span class="p">(</span>
                 <span class="n">array_name</span><span class="p">,</span> <span class="n">timestep</span><span class="p">,</span> <span class="n">pos_to_ref</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">actor_id</span><span class="p">,</span> <span class="n">array_timestep</span><span class="o">.</span><span class="n">dtype</span>
             <span class="p">)</span>
@@ -582,19 +603,22 @@
 
 <span class="nd">@ray</span><span class="o">.</span><span class="n">remote</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">SchedulingActor</span><span class="p">(</span><span class="n">NodeActorBase</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Node actor with additional Dask graph scheduling behaviour.</span>
 
-<span class="sd">    This actor inherits all chunk-collection and feedback mechanisms from</span>
+<span class="sd">    This actor inherits all chunk-collection mechanisms from</span>
 <span class="sd">    :class:`NodeActorBase` and adds graph scheduling capabilities used by the</span>
-<span class="sd">    custom Dask-on-Ray scheduler. When using a :class:`SchedulingActor`, the</span>
-<span class="sd">    custom scheduler distributes Dask task graphs across multiple actors.</span>
-<span class="sd">    When using a plain :class:`NodeActor`, standard Dask scheduling is used.</span>
+<span class="sd">    custom Dask-on-Ray scheduler. ``Bridge`` uses this class by default, so</span>
+<span class="sd">    distributed task graphs can be routed to the actors that own the chunks.</span>
+<span class="sd">    The plain :class:`NodeActor` variant performs no scheduling and exists as</span>
+<span class="sd">    a scheduling-free alternative for experiments that only need chunk</span>
+<span class="sd">    collection.</span>
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
-<span class="sd">    actor_id : int</span>
-<span class="sd">        Unique identifier for this scheduling actor, typically the node ID.</span>
+<span class="sd">    actor_id : ActorID</span>
+<span class="sd">        Unique identifier for this scheduling actor. Current callers pass the</span>
+<span class="sd">        Ray node ID string.</span>
 <span class="sd">    arrays_metadata : dict[str, dict], optional</span>
 <span class="sd">        Currently unused but reserved for future extensions where the actor</span>
 <span class="sd">        may need array-level metadata at construction time.</span>
@@ -603,26 +627,27 @@
 <span class="sd">    ----------</span>
 <span class="sd">    scheduling_actors : dict[ActorID, RayActorHandle]</span>
 <span class="sd">        Mapping of actor IDs to scheduling actor handles, populated lazily</span>
-<span class="sd">        on first scheduling request.</span>
+<span class="sd">        on the first scheduling request.</span>
 <span class="sd">    graph_infos : AsyncDict[int, GraphInfo]</span>
 <span class="sd">        Dictionary mapping graph IDs to their :class:`GraphInfo` objects,</span>
 <span class="sd">        which track graph scheduling state and results.</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    """</span>
 
-    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">actor_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">arrays_metadata</span><span class="p">:</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Dict</span><span class="p">]</span> <span class="o">=</span> <span class="p">{})</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">actor_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">arrays_metadata</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">]</span> <span class="o">=</span> <span class="p">{})</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""</span>
 <span class="sd">        Initialize a scheduling actor with shared node functionality.</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
-<span class="sd">        actor_id : int</span>
-<span class="sd">            Unique identifier for this scheduling actor (node ID).</span>
+<span class="sd">        actor_id : ActorID</span>
+<span class="sd">            Unique identifier for this scheduling actor (the Ray node ID in</span>
+<span class="sd">            current use).</span>
 <span class="sd">        arrays_metadata : dict, optional</span>
 <span class="sd">            Reserved for future extensions requiring array metadata at</span>
 <span class="sd">            construction time. Default is ``{}``.</span>
-<span class="sd">        &quot;&quot;&quot;</span>
+<span class="sd">        """</span>
         <span class="c1"># Delegate initialization to NodeActorBase, which sets up head node</span>
-        <span class="c1"># registration, arrays, and feedback mechanisms.</span>
+        <span class="c1"># registration and the per-array chunk containers.</span>
         <span class="k">await</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">actor_id</span><span class="o">=</span><span class="n">actor_id</span><span class="p">,</span> <span class="n">arrays_metadata</span><span class="o">=</span><span class="n">arrays_metadata</span><span class="p">)</span>
 
         <span class="c1"># Scheduling-specific state (not needed for plain NodeActor)</span>
@@ -635,12 +660,12 @@
         <span class="n">graph</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="n">GraphKey</span><span class="p">,</span> <span class="n">GraphValue</span><span class="p">],</span>
         <span class="n">initial_refs</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="n">GraphKey</span><span class="p">,</span> <span class="n">ray</span><span class="o">.</span><span class="n">ObjectRef</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">        </span><span class="sd">"""</span>
 <span class="sd">        Schedule a Dask task graph for execution.</span>
 
 <span class="sd">        This method processes a Dask task graph, replacing placeholders</span>
 <span class="sd">        ScheduledByOtherActor with actual ObjectRefs, and</span>
-<span class="sd">        schedules the graph for execution using Ray&#39;s Dask scheduler.</span>
+<span class="sd">        schedules the graph for execution using Ray's Dask scheduler.</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
@@ -663,25 +688,24 @@
 <span class="sd">        -----</span>
 <span class="sd">        This method performs the following operations:</span>
 <span class="sd">        1. Retrieves the list of all scheduling actors (if not already cached)</span>
-<span class="sd">        2. Creates a GraphInfo object to track this graph&#39;s state</span>
+<span class="sd">        2. Creates a GraphInfo object to track this graph's state</span>
 <span class="sd">        3. Optionally pre-populates GraphInfo with seeded references</span>
-<span class="sd">        4. Processes the task graph:</span>
-<span class="sd">           - Replaces ScheduledByOtherActor with remote calls to other actors</span>
-<span class="sd">           - Converts pickled chunk references back to ObjectRefs</span>
-<span class="sd">        5. Schedules the graph using remote_ray_dask_get</span>
+<span class="sd">        4. Replaces each ScheduledByOtherActor marker with a remote</span>
+<span class="sd">           ``get_value`` call to the actor that owns the task</span>
+<span class="sd">        5. Schedules the graph with ``ray_dask_get`` using ``ray_persist=True``</span>
 <span class="sd">        6. Stores the resulting *double* ObjectRefs in GraphInfo</span>
-<span class="sd">        7. Sets the scheduled_event to signal completion for dependents</span>
+<span class="sd">        7. Sets ``scheduled_event`` so dependent actors can read the results</span>
 
 <span class="sd">        The method handles cross-actor dependencies by delegating tasks to</span>
-<span class="sd">        the appropriate scheduling actors. Chunk references are retrieved</span>
-<span class="sd">        asynchronously from the local chunks storage.</span>
-<span class="sd">        &quot;&quot;&quot;</span>
+<span class="sd">        the appropriate scheduling actors. Chunk references are resolved</span>
+<span class="sd">        lazily by those actors and are never fetched inside this method.</span>
+<span class="sd">        """</span>
         <span class="c1"># TODO: I tried moving this in init above, but tests fail, not sure why</span>
         <span class="c1"># Find the scheduling actors (lazy initialization)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">scheduling_actors</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">scheduling_actors</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">head</span><span class="o">.</span><span class="n">list_scheduling_actors</span><span class="o">.</span><span class="n">options</span><span class="p">(</span><span class="n">enable_task_events</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span><span class="o">.</span><span class="n">remote</span><span class="p">()</span>
 
-        <span class="c1"># Create and store graph info for tracking this graph&#39;s execution</span>
+        <span class="c1"># Create and store graph info for tracking this graph's execution</span>
         <span class="n">info</span> <span class="o">=</span> <span class="n">GraphInfo</span><span class="p">()</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">graph_infos</span><span class="p">[</span><span class="n">graph_id</span><span class="p">]</span> <span class="o">=</span> <span class="n">info</span>
 
@@ -693,19 +717,17 @@
         <span class="c1"># we need to get result of all these keys to resolve task graph</span>
         <span class="n">keys_needed</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">graph</span><span class="o">.</span><span class="n">keys</span><span class="p">())</span>
 
-        <span class="c1"># NOTE: How does the line below finish?</span>
-        <span class="c1"># Since remote_ray_dask_get returns refs, this function immediately returns and we can proceed with populating the info</span>
-        <span class="c1"># graph and setting the event. Once the event is set, the get_value rpcs, can resolve (later).</span>
-
-        <span class="c1"># NOTE: remote_ray_dask_get.remote() -&gt; ref, we do `await ref` which returns the result</span>
-        <span class="c1"># of the function, which is a tuple of doubleRef to results (per key). The reason its a double ref</span>
-        <span class="c1"># is that patched_dask_task_wrapper calls itself remotely. So:</span>
-        <span class="c1"># patched_dask_task_wrapper(doubleRef) returns patched_dask_task_wrapper.remote(singleRef)</span>
-        <span class="c1"># but the second time its called as a remote function, it returns a value.</span>
-        <span class="c1"># so, the function returns a ref -&gt; result. But, since we set ray_persist, we get a ref to the output of the function.        # function. Therefore, we get a ref -&gt; ref -&gt; result.</span>
-        <span class="c1"># Incindentally, this is why, removing ray_persist = True from remote_ray_dask_get makes everything fail (because we then</span>
-        <span class="c1"># get a tuple of single refs instead of double). We need double refs to keep the entire graph consistent.</span>
-        <span class="c1"># doubleRefs_of_results: tuple[DoubleRef] = await remote_ray_dask_get.remote(graph, keys_needed)</span>
+        <span class="c1"># ``ray_dask_get(..., ray_persist=True)`` returns immediately with one</span>
+        <span class="c1"># *double* reference per requested key, so the graph can be recorded</span>
+        <span class="c1"># and the scheduled event set before the values are materialized.</span>
+        <span class="c1"># ``get_value`` later awaits one level of each ref, which is what lets</span>
+        <span class="c1"># two actors depend on each other without a blocking ``ray.get`` and</span>
+        <span class="c1"># therefore without a cluster deadlock.</span>
+        <span class="c1">#</span>
+        <span class="c1"># The double-reference shape comes from the patched Dask task wrapper</span>
+        <span class="c1"># calling itself remotely: for a task key the first call returns a ref</span>
+        <span class="c1"># to the second call's result. Removing ``ray_persist=True`` would</span>
+        <span class="c1"># yield single refs and break this invariant.</span>
         <span class="n">refs_to_results</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">ray</span><span class="o">.</span><span class="n">ObjectRef</span><span class="p">]</span> <span class="o">=</span> <span class="n">ray_dask_get</span><span class="p">(</span><span class="n">graph</span><span class="p">,</span> <span class="n">keys_needed</span><span class="p">,</span> <span class="n">ray_persist</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 
         <span class="c1"># store the refs in a dictionary so other actors can retrieve them</span>
@@ -714,8 +736,27 @@
 
         <span class="n">info</span><span class="o">.</span><span class="n">scheduled_event</span><span class="o">.</span><span class="n">set</span><span class="p">()</span>
 
+    <span class="k">def</span><span class="w"> </span><span class="nf">clear_graph</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">graph_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""</span>
+<span class="sd">        Release all references retained for a completed graph.</span>
+
+<span class="sd">        ``schedule_graph`` stores the refs produced by</span>
+<span class="sd">        ``ray_dask_get(..., ray_persist=True)`` in ``GraphInfo.refs`` so other</span>
+<span class="sd">        scheduling actors can fetch cross-actor dependencies through</span>
+<span class="sd">        :meth:`get_value`. Once the scheduler has resolved every requested</span>
+<span class="sd">        result for the graph, those refs are no longer needed. Removing the</span>
+<span class="sd">        ``GraphInfo`` lets Ray reclaim the task results from the object store</span>
+<span class="sd">        instead of pinning them for the lifetime of this actor.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        graph_id : int</span>
+<span class="sd">            Identifier of the graph to discard. Unknown IDs are ignored.</span>
+<span class="sd">        """</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">graph_infos</span><span class="o">.</span><span class="n">_data</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">graph_id</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">substitute_graph_values_with_refs</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">graph_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">graph</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="n">GraphKey</span><span class="p">,</span> <span class="n">GraphValue</span><span class="p">]):</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">        </span><span class="sd">"""</span>
 <span class="sd">        Replace placeholders in a graph with concrete Ray ObjectRefs.</span>
 
 <span class="sd">        Parameters</span>
@@ -727,12 +768,12 @@
 
 <span class="sd">        Notes</span>
 <span class="sd">        -----</span>
-<span class="sd">        The provided ``graph`` is mutated in place.</span>
-<span class="sd">        - ``ScheduledByOtherActor`` entries are rewritten to remote calls</span>
-<span class="sd">          to the owning scheduling actor.</span>
-<span class="sd">        - When a stored ref is still in-memory, it is pickled to ensure</span>
-<span class="sd">          ownership transfer and memory release after scheduling.</span>
-<span class="sd">        &quot;&quot;&quot;</span>
+<span class="sd">        The provided ``graph`` is mutated in place. Each</span>
+<span class="sd">        ``ScheduledByOtherActor`` marker is rewritten to a remote</span>
+<span class="sd">        ``get_value(graph_id, key)`` call on the owning scheduling actor.</span>
+<span class="sd">        Other graph values are left untouched; chunk payloads are resolved</span>
+<span class="sd">        lazily by that remote call rather than copied here.</span>
+<span class="sd">        """</span>
         <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">val</span> <span class="ow">in</span> <span class="n">graph</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
             <span class="c1"># Adapt external keys</span>
             <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">val</span><span class="p">,</span> <span class="n">ScheduledByOtherActor</span><span class="p">):</span>
@@ -747,7 +788,7 @@
     <span class="c1"># 3. retrieves the ref corresponding to the required key from a dictionary. Since this is a ref</span>
     <span class="c1"># it awaits it to unpack one level and return the value to the task.</span>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">get_value</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">graph_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">        </span><span class="sd">"""</span>
 <span class="sd">        Get the result value for a specific key from a scheduled graph.</span>
 
 <span class="sd">        This method retrieves the Ray ObjectRef for a task key from a</span>
@@ -758,62 +799,82 @@
 <span class="sd">        ----------</span>
 <span class="sd">        graph_id : int</span>
 <span class="sd">            The identifier of the graph containing the key.</span>
-<span class="sd">        key : str</span>
-<span class="sd">            The task key to retrieve from the graph.</span>
+<span class="sd">        key : GraphKey</span>
+<span class="sd">            The task key to retrieve from the graph. Task keys are normally</span>
+<span class="sd">            tuples.</span>
 
 <span class="sd">        Returns</span>
 <span class="sd">        -------</span>
 <span class="sd">        ray.ObjectRef</span>
-<span class="sd">            Ray object reference to the result of the task with the given key.</span>
+<span class="sd">            A single-level Ray reference that the caller's remote task can</span>
+<span class="sd">            await. For a normal task key this is the inner reference of the</span>
+<span class="sd">            stored double reference. For a literal/alias key (a plain value</span>
+<span class="sd">            rather than a task) a fresh reference wrapping the value is</span>
+<span class="sd">            returned, because there is no double reference to unwrap.</span>
 
 <span class="sd">        Notes</span>
 <span class="sd">        -----</span>
 <span class="sd">        This method is called by other scheduling actors when they need to</span>
-<span class="sd">        retrieve values from graphs scheduled by this actor. It waits for</span>
-<span class="sd">        the graph to be fully scheduled (via scheduled_event) before returning</span>
-<span class="sd">        the ObjectRef. Only one level of the double reference is unwrapped to</span>
-<span class="sd">        avoid blocking other actors, keeping cross-actor dependencies</span>
-<span class="sd">        non-blocking in distributed Dask computations.</span>
-<span class="sd">        &quot;&quot;&quot;</span>
+<span class="sd">        retrieve values from graphs scheduled by this actor. It waits until</span>
+<span class="sd">        the graph entry exists and ``scheduled_event`` is set, then unwraps</span>
+<span class="sd">        exactly one level of the reference. That single unwrap is what keeps</span>
+<span class="sd">        cross-actor dependencies non-blocking: the caller awaits the</span>
+<span class="sd">        reference in its own task instead of calling ``ray.get`` while</span>
+<span class="sd">        holding a dependency on another actor.</span>
+
+<span class="sd">        The 10-second timeout around the await surfaces a deadlocked or</span>
+<span class="sd">        missing producer as an error instead of hanging the actor forever.</span>
+<span class="sd">        """</span>
         <span class="n">graph_info</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">graph_infos</span><span class="o">.</span><span class="n">wait_for_key</span><span class="p">(</span><span class="n">graph_id</span><span class="p">)</span>
         <span class="k">await</span> <span class="n">graph_info</span><span class="o">.</span><span class="n">scheduled_event</span><span class="o">.</span><span class="n">wait</span><span class="p">()</span>
         <span class="n">ref</span> <span class="o">=</span> <span class="n">graph_info</span><span class="o">.</span><span class="n">refs</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
 
+        <span class="c1"># ``ray_dask_get(..., ray_persist=True)`` returns a ref-of-ref for TASK keys, but the PLAIN VALUE for keys that</span>
+        <span class="c1"># are not tasks -- literals / aliases (Dask ``DataNode`` / ``Alias``), e.g. the array built by</span>
+        <span class="c1"># ``da.fft.fftfreq`` or any embedded constant. ``await ref`` on such a value raised</span>
+        <span class="c1"># ``TypeError: object numpy.ndarray can't be used in 'await' expression`` (or stalled) the moment another actor</span>
+        <span class="c1"># needed that key -- intermittent, depending on where the partitioner placed the literal. A literal has no</span>
+        <span class="c1"># ref-of-ref to unwrap, so hand back a single ref to the value: that is exactly the shape ``await ref`` yields</span>
+        <span class="c1"># for a task key, and the caller's own ``.remote()`` re-wraps it into the ref-of-ref every consumer expects.</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">ref</span><span class="p">,</span> <span class="n">ray</span><span class="o">.</span><span class="n">ObjectRef</span><span class="p">):</span>
+            <span class="k">return</span> <span class="n">ray</span><span class="o">.</span><span class="n">put</span><span class="p">(</span><span class="n">ref</span><span class="p">)</span>
+
         <span class="k">async</span> <span class="k">with</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">timeout</span><span class="p">(</span><span class="mf">10.0</span><span class="p">):</span>
-            <span class="c1"># For tomorrow: I understood this - the await is similar to a ray.get() so it unpacks the ref once.</span>
-            <span class="c1"># therefore, at the end all the refs are refs of refs (same leve). Then the patches dask task wrapper</span>
-            <span class="c1"># is called and works the same way for all tasks (calls itself).</span>
-            <span class="c1"># Because of this, I also think I understand why we need a ref of ref: if you work directly with a ref of</span>
-            <span class="c1"># data, then Actor1 could need a key from Actor2, and Actor2 a key from Actor1. Both call ray.get(refOwnedByOtherActor)</span>
-            <span class="c1"># and the cluster deadlocks. To fix this, I need to make it non-blocking. How can I do this? By making it a remote call.</span>
-            <span class="c1"># However, to make the entire graph &quot;coherent&quot;, I need to make leaf nodes refs of refs as well. Then it all becomes</span>
-            <span class="c1"># cohesive.</span>
-            <span class="c1"># I am missing why we need the pickling and how memory is released.</span>
+            <span class="c1"># Awaiting a Ray reference inside an actor is the non-blocking way</span>
+            <span class="c1"># to unpack one level: it yields control to the actor's event loop</span>
+            <span class="c1"># instead of calling ray.get. This matters when Actor1 needs a key</span>
+            <span class="c1"># from Actor2 while Actor2 needs a key from Actor1; blocking gets</span>
+            <span class="c1"># would deadlock the cluster, whereas awaiting lets both progress.</span>
+            <span class="c1">#</span>
+            <span class="c1"># All task refs stay at the same ref-of-ref depth so the patched</span>
+            <span class="c1"># Dask task wrapper can treat every task uniformly. The chunk</span>
+            <span class="c1"># references themselves were pickled when they were forwarded to</span>
+            <span class="c1"># the head actor, which releases this actor's live handles.</span>
             <span class="k">return</span> <span class="k">await</span> <span class="n">ref</span>
 
 
 <span class="nd">@ray</span><span class="o">.</span><span class="n">remote</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">NodeActor</span><span class="p">(</span><span class="n">NodeActorBase</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Actor responsible for gathering chunks and exchanging data with analytics.</span>
 
 <span class="sd">    This is a Ray actor. Shared logic is implemented in :class:`NodeActorBase`.</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    """</span>
 
-    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">actor_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">arrays_metadata</span><span class="p">:</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Dict</span><span class="p">]</span> <span class="o">=</span> <span class="p">{})</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">actor_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">arrays_metadata</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">]</span> <span class="o">=</span> <span class="p">{})</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""</span>
 <span class="sd">        Initialize a plain node actor (without scheduling responsibilities).</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
-<span class="sd">        actor_id : int</span>
-<span class="sd">            Unique identifier for the node actor.</span>
+<span class="sd">        actor_id : ActorID</span>
+<span class="sd">            Unique identifier for the node actor (the Ray node ID in current</span>
+<span class="sd">            use).</span>
 <span class="sd">        arrays_metadata : dict, optional</span>
 <span class="sd">            Reserved for future metadata consumption. Default is ``{}``.</span>
-<span class="sd">        &quot;&quot;&quot;</span>
+<span class="sd">        """</span>
         <span class="c1"># Initialise the shared base part</span>
         <span class="k">await</span> <span class="n">NodeActorBase</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">actor_id</span><span class="o">=</span><span class="n">actor_id</span><span class="p">,</span> <span class="n">arrays_metadata</span><span class="o">=</span><span class="n">arrays_metadata</span><span class="p">)</span>
-        <span class="c1"># Optionally: NodeActor-specific init here</span>
 </pre></div>
         </article>
       </div>

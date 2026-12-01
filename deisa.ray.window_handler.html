@@ -204,6 +204,7 @@
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.config.html">deisa.ray.config module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.errors.html">deisa.ray.errors module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.head_node.html">deisa.ray.head_node module</a></li>
+<li class="toctree-l2"><a class="reference internal" href="deisa.ray.mergeable_pca.html">deisa.ray.mergeable_pca module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.scheduling_actor.html">deisa.ray.scheduling_actor module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.types.html">deisa.ray.types module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.utils.html">deisa.ray.utils module</a></li>
@@ -251,21 +252,44 @@
         <article role="main" id="furo-main-content">
           <section id="module-deisa.ray.window_handler">
 <span id="deisa-ray-window-handler-module"></span><h1>deisa.ray.window_handler module<a class="headerlink" href="#module-deisa.ray.window_handler" title="Link to this heading">¶</a></h1>
+<p>Analytics-side window handler and callback execution loop.</p>
+<p><a class="reference internal" href="#deisa.ray.window_handler.Deisa" title="deisa.ray.window_handler.Deisa"><code class="xref py py-class docutils literal notranslate"><span class="pre">Deisa</span></code></a> is the object analytics code instantiates. It registers one or
+more callbacks, connects lazily to Ray, keeps a sliding window per array, and
+runs callbacks as arrays arrive from the head actor. Feedback values published
+with <a class="reference internal" href="#deisa.ray.window_handler.Deisa.set" title="deisa.ray.window_handler.Deisa.set"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Deisa.set()</span></code></a> are stored on the head actor for the simulation bridges.</p>
 <dl class="py class">
 <dt class="sig sig-object py" id="deisa.ray.window_handler.Deisa">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">deisa.ray.window_handler.</span></span><span class="sig-name descname"><span class="pre">Deisa</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">feedback_queue_size</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1024</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/deisa/ray/window_handler.html#Deisa"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#deisa.ray.window_handler.Deisa" title="Link to this definition">¶</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">IDeisa</span></code></p>
 <p>Entry point that orchestrates analytics callbacks on Ray.</p>
-<p>Provides an API for registering sliding window callbacks and executing
-them as arrays arrive from simulation ranks.</p>
+<p>The handler is cheap to construct: Ray is not touched until a callback is
+registered or <a class="reference internal" href="#deisa.ray.window_handler.Deisa.execute_callbacks" title="deisa.ray.window_handler.Deisa.execute_callbacks"><code class="xref py py-meth docutils literal notranslate"><span class="pre">execute_callbacks()</span></code></a> runs. Once connected, it creates
+the global head actor, declares whether distributed scheduling is enabled,
+and then serves arrays published by the simulation bridges.</p>
+<p>Callback arrays are <code class="docutils literal notranslate"><span class="pre">DeisaArray</span></code> instances, which are Dask arrays tagged
+with the timestep that produced them. Each callback receives one
+<code class="docutils literal notranslate"><span class="pre">list[DeisaArray]</span></code> keyword argument per requested <code class="xref py py-class docutils literal notranslate"><span class="pre">Window</span></code>, ordered
+oldest to newest.</p>
+<p>Feedback in the analytics-to-simulation direction is published with
+<a class="reference internal" href="#deisa.ray.window_handler.Deisa.set" title="deisa.ray.window_handler.Deisa.set"><code class="xref py py-meth docutils literal notranslate"><span class="pre">set()</span></code></a> and read collectively with
+<a class="reference internal" href="deisa.ray.bridge.html#deisa.ray.bridge.Bridge.get" title="deisa.ray.bridge.Bridge.get"><code class="xref py py-meth docutils literal notranslate"><span class="pre">deisa.ray.bridge.Bridge.get()</span></code></a>.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="deisa.ray.window_handler.Deisa.execute_callbacks">
 <span class="sig-name descname"><span class="pre">execute_callbacks</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="reference internal" href="_modules/deisa/ray/window_handler.html#Deisa.execute_callbacks"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#deisa.ray.window_handler.Deisa.execute_callbacks" title="Link to this definition">¶</a></dt>
 <dd><p>Execute the registered simulation callback loop.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>RuntimeError</strong> – If no callback has been registered, or if arrays arrive with a
+    timestep older than the timestep currently being analyzed.</p>
+</dd>
+</dl>
 <p class="rubric">Notes</p>
-<p>Supports a single registered callback at present. Manages array
-retrieval from the head actor, windowed
-array delivery, and garbage collection between iterations.</p>
+<p>The loop marks analytics as ready, allocates one queue per requested
+array, and pulls arrays from the head actor. It analyzes all callbacks
+for timestep <code class="docutils literal notranslate"><span class="pre">i</span></code> when it first sees an array from a later timestep
+(or the close sentinel), then keeps that later array for the next
+round. Callbacks may be several; each is evaluated independently with
+its own <code class="docutils literal notranslate"><span class="pre">when</span></code> policy.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -276,10 +300,13 @@ array delivery, and garbage collection between iterations.</p>
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>*callback_args</strong> (<em>CallbackArgs</em>) – Array descriptions the callback should receive.</p></li>
-<li><p><strong>exception_handler</strong> (<em>Optional</em><em>[</em><em>Callable</em><em>]</em><em>, </em><em>optional</em>) – Handler invoked when the user callback raises. Defaults to
-<code class="xref py py-func docutils literal notranslate"><span class="pre">deisa.core.IDeisa.__default_exception_handler()</span></code>.</p></li>
-<li><p><strong>when</strong> (<em>Literal</em><em>[</em><em>&quot;AND&quot;</em><em>, </em><em>&quot;OR&quot;</em><em>]</em><em>, </em><em>optional</em>) – Governs whether all arrays (<code class="docutils literal notranslate"><span class="pre">&quot;AND&quot;</span></code>) or any array (<code class="docutils literal notranslate"><span class="pre">&quot;OR&quot;</span></code>)
-must be available before the callback runs. Defaults to <code class="docutils literal notranslate"><span class="pre">&quot;AND&quot;</span></code>.</p></li>
+<li><p><strong>exception_handler</strong> (<em>Callable</em><em>, </em><em>optional</em>) – Handler invoked when the user callback raises. Defaults to
+<code class="docutils literal notranslate"><span class="pre">IDeisa._IDeisa__default_exception_handler</span></code> from
+<code class="docutils literal notranslate"><span class="pre">deisa.core</span></code>. <code class="docutils literal notranslate"><span class="pre">TimeoutError</span></code> and <code class="docutils literal notranslate"><span class="pre">AssertionError</span></code> are
+re-raised by the execution loop instead of being handled.</p></li>
+<li><p><strong>when</strong> (<em>Literal</em><em>[</em><em>&quot;AND&quot;</em><em>, </em><em>&quot;OR&quot;</em><em>]</em><em>, </em><em>optional</em>) – Governs whether all requested arrays (<code class="docutils literal notranslate"><span class="pre">&quot;AND&quot;</span></code>) or any newly
+updated requested array (<code class="docutils literal notranslate"><span class="pre">&quot;OR&quot;</span></code>) may trigger the callback.
+Defaults to <code class="docutils literal notranslate"><span class="pre">&quot;AND&quot;</span></code>.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -299,16 +326,22 @@ handler.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>callback</strong> (<em>Callable</em>) – Function to run for each iteration; receives arrays as kwargs
-and <code class="docutils literal notranslate"><span class="pre">timestep</span></code>.</p></li>
-<li><p><strong>*callback_args</strong> (<em>CallbackArgs</em>) – Descriptions of arrays to stream to the callback (with optional
-sliding windows).
-Maximum iterations to execute. Default is a large sentinel.</p></li>
-<li><p><strong>exception_handler</strong> (<em>Optional</em><em>[</em><em>Callable</em><em>]</em>) – Exception handler to handle any exception thrown by simulation
-(like division by zero). Defaults to printing the error and moving on.</p></li>
-<li><p><strong>when</strong> (<em>Literal</em><em>[</em><em>'AND'</em><em>, </em><em>'OR'</em><em>]</em>) – When callback have multiple arrays, govern when callback should be called.
-<cite>AND</cite>: only call callback if ALL required arrays have been shared for a given timestep.
-<cite>OR</cite>: call callback if ANY array has been shared for a given timestep.</p></li>
+<li><p><strong>callback</strong> (<em>Callable</em>) – Function to run for each analyzed timestep. It receives one
+keyword argument per requested window; each value is a list of
+<code class="docutils literal notranslate"><span class="pre">DeisaArray</span></code> objects ordered oldest to newest. The timestep is
+available as <code class="docutils literal notranslate"><span class="pre">array.t</span></code> (or <code class="docutils literal notranslate"><span class="pre">array.timestep</span></code>).</p></li>
+<li><p><strong>*callback_args</strong> (<em>CallbackArgs</em>) – Descriptions of the arrays to stream to the callback. Each entry
+may be a <a class="reference internal" href="deisa.ray.types.html#deisa.ray.types.Window" title="deisa.ray.types.Window"><code class="xref py py-class docutils literal notranslate"><span class="pre">Window</span></code></a> (with an optional
+sliding-window size) or a plain array name, which is treated as
+<code class="docutils literal notranslate"><span class="pre">Window(name,</span> <span class="pre">size=1)</span></code>.</p></li>
+<li><p><strong>exception_handler</strong> (<em>Callable</em><em>, </em><em>optional</em>) – Handler invoked when the callback raises. Defaults to the
+<code class="docutils literal notranslate"><span class="pre">deisa.core</span></code> handler, which prints the exception and lets
+analytics continue.</p></li>
+<li><p><strong>when</strong> (<em>Literal</em><em>[</em><em>'AND'</em><em>, </em><em>'OR'</em><em>]</em>) – Controls when a callback with several arrays runs. <code class="docutils literal notranslate"><span class="pre">&quot;AND&quot;</span></code> calls
+it once per analyzed timestep, but only when every requested array
+has new data. <code class="docutils literal notranslate"><span class="pre">&quot;OR&quot;</span></code> calls it once for each requested array that
+has new data, provided every requested array has been seen at
+least once; arrays without new data reuse their latest window.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -318,6 +351,9 @@ Maximum iterations to execute. Default is a large sentinel.</p></li>
 <dd class="field-odd"><p>Callable</p>
 </dd>
 </dl>
+<p class="rubric">Notes</p>
+<p>Registration connects to Ray if the handler is not connected yet, so
+the head actor exists before the simulation starts sending data.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -327,9 +363,11 @@ Maximum iterations to execute. Default is a large sentinel.</p></li>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>key</strong> (<em>Hashable</em>) – Identifier for the shared value.</p></li>
-<li><p><strong>value</strong> (<em>Any</em>) – Value to store.</p></li>
-<li><p><strong>timestep</strong> (<em>Hashable</em>) – Timestep associated with <code class="docutils literal notranslate"><span class="pre">value</span></code>.</p></li>
+<li><p><strong>key</strong> (<em>str</em>) – Identifier for the shared value.</p></li>
+<li><p><strong>value</strong> (<em>Any</em>) – Value to store. It must be a small Python object; this channel is
+not intended for distributed arrays.</p></li>
+<li><p><strong>timestep</strong> (<em>int</em>) – Timestep associated with <code class="docutils literal notranslate"><span class="pre">value</span></code>. For a given key, feedback
+timesteps must be strictly increasing.</p></li>
 </ul>
 </dd>
 </dl>

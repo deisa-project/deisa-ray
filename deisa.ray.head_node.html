@@ -3,7 +3,7 @@
   <head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
-<link rel="index" title="Index" href="genindex.html"><link rel="search" title="Search" href="search.html"><link rel="next" title="deisa.ray.scheduling_actor module" href="deisa.ray.scheduling_actor.html"><link rel="prev" title="deisa.ray.errors module" href="deisa.ray.errors.html">
+<link rel="index" title="Index" href="genindex.html"><link rel="search" title="Search" href="search.html"><link rel="next" title="deisa.ray.mergeable_pca module" href="deisa.ray.mergeable_pca.html"><link rel="prev" title="deisa.ray.errors module" href="deisa.ray.errors.html">
 
     <!-- Generated with Sphinx 9.1.0 and Furo 2025.12.19 -->
         <title>deisa.ray.head_node module - deisa-ray documentation</title>
@@ -204,6 +204,7 @@
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.config.html">deisa.ray.config module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.errors.html">deisa.ray.errors module</a></li>
 <li class="toctree-l2 current current-page"><a class="current reference internal" href="#">deisa.ray.head_node module</a></li>
+<li class="toctree-l2"><a class="reference internal" href="deisa.ray.mergeable_pca.html">deisa.ray.mergeable_pca module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.scheduling_actor.html">deisa.ray.scheduling_actor module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.types.html">deisa.ray.types module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.utils.html">deisa.ray.utils module</a></li>
@@ -251,6 +252,12 @@
         <article role="main" id="furo-main-content">
           <section id="module-deisa.ray.head_node">
 <span id="deisa-ray-head-node-module"></span><h1>deisa.ray.head_node module<a class="headerlink" href="#module-deisa.ray.head_node" title="Link to this heading">¶</a></h1>
+<p>The global head actor that assembles arrays and buffers feedback.</p>
+<p>One head actor exists per cluster. Scheduling actors report their chunk
+references to it; once every owner of an array timestep has reported, the head
+actor builds the full Dask array and puts it on <code class="docutils literal notranslate"><span class="pre">arrays_ready</span></code> for the
+analytics loop. It also stores the timestamped feedback values that bridges
+read through <a class="reference internal" href="deisa.ray.bridge.html#deisa.ray.bridge.Bridge.get" title="deisa.ray.bridge.Bridge.get"><code class="xref py py-meth docutils literal notranslate"><span class="pre">deisa.ray.bridge.Bridge.get()</span></code></a>.</p>
 </section>
 
         </article>
@@ -258,12 +265,12 @@
       <footer>
         
         <div class="related-pages">
-          <a class="next-page" href="deisa.ray.scheduling_actor.html">
+          <a class="next-page" href="deisa.ray.mergeable_pca.html">
               <div class="page-info">
                 <div class="context">
                   <span>Next</span>
                 </div>
-                <div class="title">deisa.ray.scheduling_actor module</div>
+                <div class="title">deisa.ray.mergeable_pca module</div>
               </div>
               <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
             </a>

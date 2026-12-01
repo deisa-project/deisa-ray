@@ -204,6 +204,7 @@
 <li class="toctree-l2 current current-page"><a class="current reference internal" href="#">deisa.ray.config module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.errors.html">deisa.ray.errors module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.head_node.html">deisa.ray.head_node module</a></li>
+<li class="toctree-l2"><a class="reference internal" href="deisa.ray.mergeable_pca.html">deisa.ray.mergeable_pca module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.scheduling_actor.html">deisa.ray.scheduling_actor module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.types.html">deisa.ray.types module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.utils.html">deisa.ray.utils module</a></li>
@@ -251,6 +252,11 @@
         <article role="main" id="furo-main-content">
           <section id="module-deisa.ray.config">
 <span id="deisa-ray-config-module"></span><h1>deisa.ray.config module<a class="headerlink" href="#module-deisa.ray.config" title="Link to this heading">¶</a></h1>
+<p>Runtime configuration flags read from environment variables.</p>
+<p>The only flag currently defined is <code class="docutils literal notranslate"><span class="pre">DEISA_DISTRIBUTED_SCHEDULING</span></code>, which
+selects the distributed Dask scheduler implemented in
+<code class="xref py py-mod docutils literal notranslate"><span class="pre">deisa.ray._scheduler</span></code>. The environment is read once when a
+<a class="reference internal" href="deisa.ray.window_handler.html#deisa.ray.window_handler.Deisa" title="deisa.ray.window_handler.Deisa"><code class="xref py py-class docutils literal notranslate"><span class="pre">Deisa</span></code></a> instance is constructed.</p>
 <dl class="py function">
 <dt class="sig sig-object py" id="deisa.ray.config.distributed_scheduling_enabled_from_env">
 <span class="sig-prename descclassname"><span class="pre">deisa.ray.config.</span></span><span class="sig-name descname"><span class="pre">distributed_scheduling_enabled_from_env</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">bool</span></span></span><a class="reference internal" href="_modules/deisa/ray/config.html#distributed_scheduling_enabled_from_env"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#deisa.ray.config.distributed_scheduling_enabled_from_env" title="Link to this definition">¶</a></dt>

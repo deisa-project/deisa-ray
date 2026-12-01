@@ -204,6 +204,7 @@
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.config.html">deisa.ray.config module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.errors.html">deisa.ray.errors module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.head_node.html">deisa.ray.head_node module</a></li>
+<li class="toctree-l2"><a class="reference internal" href="deisa.ray.mergeable_pca.html">deisa.ray.mergeable_pca module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.scheduling_actor.html">deisa.ray.scheduling_actor module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.types.html">deisa.ray.types module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.utils.html">deisa.ray.utils module</a></li>
@@ -282,8 +283,7 @@ implements <code class="docutils literal notranslate"><span class="pre">deisa.co
 bridge-to-bridge coordination, including barriers and feedback broadcasts.</p>
 <section id="main-imports">
 <h2>Main imports<a class="headerlink" href="#main-imports" title="Link to this heading">¶</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">deisa.ray.bridge</span><span class="w"> </span><span class="kn">import</span> <span class="n">Bridge</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">deisa.ray.window_handler</span><span class="w"> </span><span class="kn">import</span> <span class="n">Deisa</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">deisa.ray</span><span class="w"> </span><span class="kn">import</span> <span class="n">Bridge</span><span class="p">,</span> <span class="n">Deisa</span><span class="p">,</span> <span class="n">MergeablePCA</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">deisa.ray.types</span><span class="w"> </span><span class="kn">import</span> <span class="n">DeisaArray</span><span class="p">,</span> <span class="n">Window</span><span class="p">,</span> <span class="n">to_hdf5</span>
 </pre></div>
 </div>
@@ -326,13 +326,14 @@ the grid derived from <code class="docutils literal notranslate"><span class="pr
 </dd>
 </dl>
 </dd>
-<dt><code class="docutils literal notranslate"><span class="pre">comm</span></code></dt><dd><p>Required communicator implementing <code class="docutils literal notranslate"><span class="pre">deisa.core.ICommunicator</span></code>. A raw
-<code class="docutils literal notranslate"><span class="pre">mpi4py.MPI.Comm</span></code> is accepted and wrapped automatically. The bridge ID is
-derived from <code class="docutils literal notranslate"><span class="pre">comm.Get_rank()</span></code>. <code class="docutils literal notranslate"><span class="pre">Bridge.get</span></code> uses <code class="docutils literal notranslate"><span class="pre">bcast</span></code> so bridge
-<code class="docutils literal notranslate"><span class="pre">0</span></code> can query feedback once and share the result with all participating
-bridges. Passing an MPI communicator is the recommended option when the
-simulation already has one. Non-MPI applications may pass any object that
-implements <code class="docutils literal notranslate"><span class="pre">deisa.core.ICommunicator</span></code>.</p>
+<dt><code class="docutils literal notranslate"><span class="pre">comm</span></code></dt><dd><p>Required communicator implementing <code class="docutils literal notranslate"><span class="pre">deisa.core.ICommunicator</span></code> (or any
+object exposing its <code class="docutils literal notranslate"><span class="pre">Get_rank</span></code>, <code class="docutils literal notranslate"><span class="pre">Get_size</span></code>, <code class="docutils literal notranslate"><span class="pre">gather</span></code>, <code class="docutils literal notranslate"><span class="pre">bcast</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">barrier</span></code> methods). An <code class="docutils literal notranslate"><span class="pre">mpi4py.MPI.Comm</span></code> is accepted directly; the
+bridge uses it as-is rather than wrapping it. The bridge ID is derived from
+<code class="docutils literal notranslate"><span class="pre">comm.Get_rank()</span></code>. <code class="docutils literal notranslate"><span class="pre">Bridge.get</span></code> uses <code class="docutils literal notranslate"><span class="pre">bcast</span></code> so bridge <code class="docutils literal notranslate"><span class="pre">0</span></code> can
+query feedback once and share the result with all participating bridges.
+Passing an MPI communicator is the recommended option when the simulation
+already has one.</p>
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">_node_id</span></code>, <code class="docutils literal notranslate"><span class="pre">scheduling_actor_cls</span></code>, <code class="docutils literal notranslate"><span class="pre">_init_retries</span></code></dt><dd><p>Implementation and testing hooks. Normal users should not need them.</p>
 </dd>
@@ -340,18 +341,20 @@ implements <code class="docutils literal notranslate"><span class="pre">deisa.co
 </section>
 <section id="behavior">
 <h4>Behavior<a class="headerlink" href="#behavior" title="Link to this heading">¶</a></h4>
-<p>During construction, <code class="docutils literal notranslate"><span class="pre">Bridge</span></code> validates array metadata, normalizes its
-communicator, starts Ray with <code class="docutils literal notranslate"><span class="pre">address=&quot;auto&quot;</span></code> if needed,
-creates or reuses a detached scheduling actor on the local Ray node, registers
-the chunk metadata with that actor, waits for actor readiness, and finally
-enters a communicator barrier so all bridges start from a consistent point.</p>
+<p>During construction, <code class="docutils literal notranslate"><span class="pre">Bridge</span></code> validates array metadata and the communicator,
+starts Ray if needed (using <code class="docutils literal notranslate"><span class="pre">DEISA_RAY_ADDRESS</span></code> or <code class="docutils literal notranslate"><span class="pre">RAY_ADDRESS</span></code>, then
+<code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>), creates or reuses a detached scheduling actor on the local Ray
+node, registers the chunk metadata with that actor, waits for actor readiness,
+and finally enters a communicator barrier so all bridges start from a
+consistent point. It then asks the node actor to finalize registration with
+the head actor.</p>
 <p>If the communicator cannot synchronize all participating ranks, construction
 raises the underlying communicator error during the final barrier.</p>
 </section>
 </section>
 <section id="bridge-send">
 <h3><code class="docutils literal notranslate"><span class="pre">Bridge.send</span></code><a class="headerlink" href="#bridge-send" title="Link to this heading">¶</a></h3>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">bridge</span><span class="o">.</span><span class="n">send</span><span class="p">(</span><span class="n">array_name</span><span class="o">=</span><span class="s2">&quot;temperature&quot;</span><span class="p">,</span> <span class="n">chunk</span><span class="o">=</span><span class="n">chunk</span><span class="p">,</span> <span class="n">timestep</span><span class="o">=</span><span class="n">t</span><span class="p">)</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">bridge</span><span class="o">.</span><span class="n">send</span><span class="p">(</span><span class="n">array_name</span><span class="o">=</span><span class="s2">"temperature"</span><span class="p">,</span> <span class="n">chunk</span><span class="o">=</span><span class="n">chunk</span><span class="p">,</span> <span class="n">timestep</span><span class="o">=</span><span class="n">t</span><span class="p">)</span>
 </pre></div>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">send</span></code> makes one local chunk available to analytics.</p>
@@ -366,16 +369,16 @@ computes on GPU, copy the data to CPU before calling <code class="docutils liter
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">timestep</span></code></dt><dd><p>Integer timestep for the chunk.</p>
 </dd>
-<dt><code class="docutils literal notranslate"><span class="pre">test_mode</span></code></dt><dd><p>Reserved test hook and currently ignored.</p>
-</dd>
 </dl>
 </section>
 <section id="id2">
 <h4>Behavior<a class="headerlink" href="#id2" title="Link to this heading">¶</a></h4>
-<p><code class="docutils literal notranslate"><span class="pre">send</span></code> stores the chunk in Ray’s object store with the scheduling actor as
-owner, forwards the object reference to the scheduling actor, and blocks until
-that actor has processed the chunk. If the scheduling layer detects a contract
-violation, <code class="docutils literal notranslate"><span class="pre">send</span></code> raises <code class="docutils literal notranslate"><span class="pre">ContractError</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">send</span></code> copies the chunk into Ray’s object store, forwards the object
+reference to the local scheduling actor, and blocks until that actor has
+accepted the chunk and the node’s share of the timestep is complete. If the
+scheduling layer detects a contract violation, <code class="docutils literal notranslate"><span class="pre">send</span></code> raises
+<code class="docutils literal notranslate"><span class="pre">ContractError</span></code>. Other unexpected errors are printed to stderr and do not
+propagate, so a transient analytics failure does not crash the simulation.</p>
 <p>The timestep stream must be non-decreasing globally: all data for timestep
 <code class="docutils literal notranslate"><span class="pre">i</span></code> must be sent before any data for timestep <code class="docutils literal notranslate"><span class="pre">j</span> <span class="pre">&gt;</span> <span class="pre">i</span></code>. The analytics loop
 checks this ordering and raises if it observes an older timestep after a newer
@@ -393,12 +396,12 @@ bridge <code class="docutils literal notranslate"><span class="pre">0</span></co
 <code class="docutils literal notranslate"><span class="pre">&quot;__deisa_last_iteration_array&quot;</span></code>. Analytics stop when that sentinel is
 received.</p>
 <p><code class="docutils literal notranslate"><span class="pre">timestep</span></code> is the timestep attached to the sentinel. A common pattern is to
-use the first timestep after the last real send. <code class="docutils literal notranslate"><span class="pre">close</span></code> returns the same
-integer.</p>
+use the first timestep after the last real send. <code class="docutils literal notranslate"><span class="pre">close</span></code> returns <code class="docutils literal notranslate"><span class="pre">None</span></code>;
+the value is only used as the sentinel’s timestep.</p>
 </section>
 <section id="bridge-get">
 <h3><code class="docutils literal notranslate"><span class="pre">Bridge.get</span></code><a class="headerlink" href="#bridge-get" title="Link to this heading">¶</a></h3>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">value</span> <span class="o">=</span> <span class="n">bridge</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;cooling_factor&quot;</span><span class="p">,</span> <span class="n">timestep</span><span class="o">=</span><span class="n">t</span><span class="p">)</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">value</span> <span class="o">=</span> <span class="n">bridge</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"cooling_factor"</span><span class="p">,</span> <span class="n">timestep</span><span class="o">=</span><span class="n">t</span><span class="p">)</span>
 </pre></div>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">get</span></code> retrieves a timestamped feedback value published by analytics with
@@ -409,13 +412,16 @@ other bridges.</p>
 <section id="id3">
 <h4>Arguments<a class="headerlink" href="#id3" title="Link to this heading">¶</a></h4>
 <dl class="simple">
-<dt><code class="docutils literal notranslate"><span class="pre">name</span></code></dt><dd><p>Feedback key to read.</p>
+<dt><code class="docutils literal notranslate"><span class="pre">key</span></code></dt><dd><p>Feedback key to read.</p>
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">timestep</span></code></dt><dd><p>Optional timestep associated with the requested feedback value. When it is
-provided, <code class="docutils literal notranslate"><span class="pre">get</span></code> returns the value for exactly that timestep, or <code class="docutils literal notranslate"><span class="pre">None</span></code>
-if no value is currently retained for that key/timestep. When omitted,
-<code class="docutils literal notranslate"><span class="pre">get</span></code> returns the retained queue for <code class="docutils literal notranslate"><span class="pre">name</span></code> as a list of
-<code class="docutils literal notranslate"><span class="pre">(timestep,</span> <span class="pre">value)</span></code> pairs, or <code class="docutils literal notranslate"><span class="pre">None</span></code> if no feedback exists for the key.</p>
+provided, <code class="docutils literal notranslate"><span class="pre">get</span></code> returns the value for exactly that timestep, or
+<code class="docutils literal notranslate"><span class="pre">default</span></code> if no value is currently retained for that key/timestep. When
+omitted, <code class="docutils literal notranslate"><span class="pre">get</span></code> returns the retained queue for <code class="docutils literal notranslate"><span class="pre">key</span></code> as a list of
+<code class="docutils literal notranslate"><span class="pre">(timestep,</span> <span class="pre">value)</span></code> pairs, or <code class="docutils literal notranslate"><span class="pre">default</span></code> if no feedback exists for the
+key.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">default</span></code></dt><dd><p>Value returned when no matching feedback exists. Defaults to <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p>
 </dd>
 </dl>
 </section>
@@ -423,8 +429,8 @@ if no value is currently retained for that key/timestep. When omitted,
 <h4>Behavior<a class="headerlink" href="#id4" title="Link to this heading">¶</a></h4>
 <p>Feedback values are stored in fixed-size per-key queues on the head actor.
 Older entries may be dropped after analytics publishes more values than the
-queue can hold. A missing value returns <code class="docutils literal notranslate"><span class="pre">None</span></code>; there is no <code class="docutils literal notranslate"><span class="pre">default</span></code>
-argument in the current API.</p>
+queue can hold. A missing value returns <code class="docutils literal notranslate"><span class="pre">default</span></code>, so <code class="docutils literal notranslate"><span class="pre">None</span></code> can remain a
+legitimate feedback value.</p>
 <p>Feedback is asynchronous and intentionally opportunistic. Analytics callbacks
 run after DEISA has observed a later timestep, or the close sentinel, so
 feedback for the final simulated timestep may only become visible during
@@ -448,8 +454,9 @@ event at one exact timestep.</p>
 <code class="docutils literal notranslate"><span class="pre">ray.init(address=&quot;auto&quot;,</span> <span class="pre">log_to_driver=False,</span> <span class="pre">logging_level=logging.ERROR)</span></code>
 when it first connects.</p>
 </dd>
-<dt><code class="docutils literal notranslate"><span class="pre">max_simulation_ahead</span></code></dt><dd><p>Number of timesteps the simulation may be ahead of analytics before
-scheduling applies back-pressure. The default is <code class="docutils literal notranslate"><span class="pre">1</span></code>.</p>
+<dt><code class="docutils literal notranslate"><span class="pre">max_simulation_ahead</span></code></dt><dd><p>Configured lookahead for the simulation relative to analytics. The current
+head actor records this value but does not enforce a limit, so it should
+not be relied on for back-pressure. The default is <code class="docutils literal notranslate"><span class="pre">1</span></code>.</p>
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">feedback_queue_size</span></code></dt><dd><p>Maximum number of feedback entries retained per key on the head actor.
 The default is <code class="docutils literal notranslate"><span class="pre">1024</span></code>. It must be greater than zero.</p>
@@ -461,6 +468,11 @@ The default is <code class="docutils literal notranslate"><span class="pre">1024
 <p>The constructor is intentionally cheap: it records configuration but does not
 start Ray. Ray connection, Dask scheduler configuration, and head actor creation
 happen lazily when registering callbacks or executing them.</p>
+<p>Dask execution uses the Dask-on-Ray scheduler by default. Setting the
+<code class="docutils literal notranslate"><span class="pre">DEISA_DISTRIBUTED_SCHEDULING</span></code> environment variable to <code class="docutils literal notranslate"><span class="pre">1</span></code>, <code class="docutils literal notranslate"><span class="pre">true</span></code>,
+<code class="docutils literal notranslate"><span class="pre">yes</span></code>, or <code class="docutils literal notranslate"><span class="pre">on</span></code> switches to the distributed scheduler that partitions task
+graphs across the per-node actors. Ray connection attempts use
+<code class="docutils literal notranslate"><span class="pre">DEISA_RAY_ADDRESS</span></code> first, then <code class="docutils literal notranslate"><span class="pre">RAY_ADDRESS</span></code>, and finally <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>.</p>
 </section>
 </section>
 <section id="deisa-register-callback">
@@ -471,8 +483,8 @@ happen lazily when registering callbacks or executing them.</p>
 
 <span class="n">deisa</span><span class="o">.</span><span class="n">register_callback</span><span class="p">(</span>
     <span class="n">summary</span><span class="p">,</span>
-    <span class="p">[</span><span class="n">Window</span><span class="p">(</span><span class="s2">&quot;temperature&quot;</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="mi">3</span><span class="p">)],</span>
-    <span class="n">when</span><span class="o">=</span><span class="s2">&quot;AND&quot;</span><span class="p">,</span>
+    <span class="n">Window</span><span class="p">(</span><span class="s2">"temperature"</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="mi">3</span><span class="p">),</span>
+    <span class="n">when</span><span class="o">=</span><span class="s2">"AND"</span><span class="p">,</span>
 <span class="p">)</span>
 </pre></div>
 </div>
@@ -480,23 +492,24 @@ happen lazily when registering callbacks or executing them.</p>
 <section id="id7">
 <h4>Arguments<a class="headerlink" href="#id7" title="Link to this heading">¶</a></h4>
 <dl class="simple">
-<dt><code class="docutils literal notranslate"><span class="pre">simulation_callback</span></code></dt><dd><p>Callable that receives keyword arguments named after each <code class="docutils literal notranslate"><span class="pre">Window</span></code>.
+<dt><code class="docutils literal notranslate"><span class="pre">callback</span></code></dt><dd><p>Callable that receives keyword arguments named after each <code class="docutils literal notranslate"><span class="pre">Window</span></code>.
 Each argument is a <code class="docutils literal notranslate"><span class="pre">list[DeisaArray]</span></code>. For ergonomic callbacks, choose
 array names that are valid Python parameter names, or write the callback to
 accept <code class="docutils literal notranslate"><span class="pre">**kwargs</span></code>.</p>
 </dd>
-<dt><code class="docutils literal notranslate"><span class="pre">arrays_spec</span></code></dt><dd><p>List of <code class="docutils literal notranslate"><span class="pre">Window</span></code> objects describing which arrays the callback needs
-and how many timesteps should be kept for each array.</p>
+<dt><code class="docutils literal notranslate"><span class="pre">*callback_args</span></code></dt><dd><p>One or more <code class="docutils literal notranslate"><span class="pre">Window</span></code> objects (or plain array-name strings, treated as
+<code class="docutils literal notranslate"><span class="pre">Window(name,</span> <span class="pre">size=1)</span></code>) describing which arrays the callback needs and
+how many timesteps should be kept for each array.</p>
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">exception_handler</span></code></dt><dd><p>Optional callable invoked when the user callback raises. If omitted, the
 default handler prints/logs the exception and callback execution continues.
 <code class="docutils literal notranslate"><span class="pre">TimeoutError</span></code> and <code class="docutils literal notranslate"><span class="pre">AssertionError</span></code> are re-raised by the execution loop.</p>
 </dd>
-<dt><code class="docutils literal notranslate"><span class="pre">when</span></code></dt><dd><p><code class="docutils literal notranslate"><span class="pre">&quot;AND&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;OR&quot;</span></code>. With <code class="docutils literal notranslate"><span class="pre">&quot;AND&quot;</span></code>, the callback runs only when every
-requested array has new data for the current timestep. With <code class="docutils literal notranslate"><span class="pre">&quot;OR&quot;</span></code>, the
-callback runs after all requested arrays have been seen at least once and
-at least one requested array has new data; arrays without new data reuse
-their latest window.</p>
+<dt><code class="docutils literal notranslate"><span class="pre">when</span></code></dt><dd><p><code class="docutils literal notranslate"><span class="pre">&quot;AND&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;OR&quot;</span></code>. With <code class="docutils literal notranslate"><span class="pre">&quot;AND&quot;</span></code>, the callback runs once per analyzed
+timestep and only when every requested array has new data for that
+timestep. With <code class="docutils literal notranslate"><span class="pre">&quot;OR&quot;</span></code>, the callback runs after all requested arrays have
+been seen at least once, once for each requested array that has new data;
+arrays without new data reuse their latest window.</p>
 </dd>
 </dl>
 </section>
@@ -508,7 +521,7 @@ and by code that wants to keep the callable.</p>
 </section>
 <section id="deisa-register">
 <h3><code class="docutils literal notranslate"><span class="pre">Deisa.register</span></code><a class="headerlink" href="#deisa-register" title="Link to this heading">¶</a></h3>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="nd">@deisa</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Window</span><span class="p">(</span><span class="s2">&quot;temperature&quot;</span><span class="p">),</span> <span class="n">Window</span><span class="p">(</span><span class="s2">&quot;pressure&quot;</span><span class="p">),</span> <span class="n">when</span><span class="o">=</span><span class="s2">&quot;OR&quot;</span><span class="p">)</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="nd">@deisa</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Window</span><span class="p">(</span><span class="s2">"temperature"</span><span class="p">),</span> <span class="n">Window</span><span class="p">(</span><span class="s2">"pressure"</span><span class="p">),</span> <span class="n">when</span><span class="o">=</span><span class="s2">"OR"</span><span class="p">)</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">compare</span><span class="p">(</span><span class="n">temperature</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">DeisaArray</span><span class="p">],</span> <span class="n">pressure</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">DeisaArray</span><span class="p">]):</span>
     <span class="o">...</span>
 </pre></div>
@@ -539,7 +552,7 @@ window should check <code class="docutils literal notranslate"><span class="pre"
 </section>
 <section id="deisa-set">
 <h3><code class="docutils literal notranslate"><span class="pre">Deisa.set</span></code><a class="headerlink" href="#deisa-set" title="Link to this heading">¶</a></h3>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">deisa</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="s2">&quot;cooling_factor&quot;</span><span class="p">,</span> <span class="n">value</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span> <span class="n">timestep</span><span class="o">=</span><span class="n">latest</span><span class="o">.</span><span class="n">t</span><span class="p">)</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">deisa</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="s2">"cooling_factor"</span><span class="p">,</span> <span class="n">value</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span> <span class="n">timestep</span><span class="o">=</span><span class="n">latest</span><span class="o">.</span><span class="n">t</span><span class="p">)</span>
 </pre></div>
 </div>
 <p>Publishes a timestamped feedback value from analytics so simulation bridges can
@@ -573,8 +586,8 @@ callback execution.</p>
 <h2>Callback data types<a class="headerlink" href="#callback-data-types" title="Link to this heading">¶</a></h2>
 <section id="window">
 <h3><code class="docutils literal notranslate"><span class="pre">Window</span></code><a class="headerlink" href="#window" title="Link to this heading">¶</a></h3>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">Window</span><span class="p">(</span><span class="s2">&quot;temperature&quot;</span><span class="p">)</span>
-<span class="n">Window</span><span class="p">(</span><span class="s2">&quot;temperature&quot;</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">Window</span><span class="p">(</span><span class="s2">"temperature"</span><span class="p">)</span>
+<span class="n">Window</span><span class="p">(</span><span class="s2">"temperature"</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
 </pre></div>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">Window</span></code> describes one callback input.</p>
@@ -591,28 +604,28 @@ window per array across all registered callbacks.</p>
 </section>
 <section id="deisaarray">
 <h3><code class="docutils literal notranslate"><span class="pre">DeisaArray</span></code><a class="headerlink" href="#deisaarray" title="Link to this heading">¶</a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">DeisaArray</span></code> is the object passed inside callback windows.</p>
+<p><code class="docutils literal notranslate"><span class="pre">DeisaArray</span></code> is the object passed inside callback windows. It subclasses
+<code class="docutils literal notranslate"><span class="pre">dask.array.Array</span></code>, so all normal Dask array operations are available on it
+directly. Use those operations and then call <code class="docutils literal notranslate"><span class="pre">compute</span></code> or <code class="docutils literal notranslate"><span class="pre">persist</span></code> when
+you want execution.</p>
 <dl class="simple">
-<dt><code class="docutils literal notranslate"><span class="pre">dask</span></code></dt><dd><p>A <code class="docutils literal notranslate"><span class="pre">dask.array.Array</span></code> representing the full distributed array for one
-timestep. Use normal Dask operations, then call <code class="docutils literal notranslate"><span class="pre">compute</span></code> or <code class="docutils literal notranslate"><span class="pre">persist</span></code>
-when you want execution.</p>
-</dd>
-<dt><code class="docutils literal notranslate"><span class="pre">t</span></code></dt><dd><p>Integer timestep associated with the array.</p>
+<dt><code class="docutils literal notranslate"><span class="pre">t</span></code> / <code class="docutils literal notranslate"><span class="pre">timestep</span></code></dt><dd><p>Integer timestep associated with the array. <code class="docutils literal notranslate"><span class="pre">timestep</span></code> is a read-only
+property alias for <code class="docutils literal notranslate"><span class="pre">t</span></code>.</p>
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">to_hdf5(fname,</span> <span class="pre">dataset)</span></code></dt><dd><p>Convenience method that writes this array to an HDF5 virtual dataset.</p>
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">to_zarr(...)</span></code></dt><dd><p>Convenience wrapper around <code class="docutils literal notranslate"><span class="pre">dask.array.to_zarr</span></code>. The array is persisted
-before writing.</p>
+before writing, and relative local paths are resolved to absolute paths.</p>
 </dd>
 </dl>
 </section>
 <section id="to-hdf5">
 <h3><code class="docutils literal notranslate"><span class="pre">to_hdf5</span></code><a class="headerlink" href="#to-hdf5" title="Link to this heading">¶</a></h3>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">to_hdf5</span><span class="p">(</span>
-    <span class="s2">&quot;state.h5&quot;</span><span class="p">,</span>
+    <span class="s2">"state.h5"</span><span class="p">,</span>
     <span class="p">{</span>
-        <span class="s2">&quot;temperature&quot;</span><span class="p">:</span> <span class="n">temperature</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span>
-        <span class="s2">&quot;pressure&quot;</span><span class="p">:</span> <span class="n">pressure</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span>
+        <span class="s2">"temperature"</span><span class="p">:</span> <span class="n">temperature</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span>
+        <span class="s2">"pressure"</span><span class="p">:</span> <span class="n">pressure</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span>
     <span class="p">},</span>
 <span class="p">)</span>
 </pre></div>
@@ -623,6 +636,57 @@ file, dataset name, and chunk position; the final HDF5 file links those chunks
 through VDS. Dataset names with unusual filesystem characters may produce
 awkward chunk filenames, so simple dataset names are recommended.</p>
 </section>
+</section>
+<section id="mergeable-pca">
+<h2>Mergeable PCA<a class="headerlink" href="#mergeable-pca" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">deisa.ray</span></code> also exports a small PCA implementation built from per-block
+summaries. With the default full local rank the merge is exact:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">deisa.ray</span><span class="w"> </span><span class="kn">import</span> <span class="n">MergeablePCA</span>
+
+<span class="n">pca</span> <span class="o">=</span> <span class="n">MergeablePCA</span><span class="p">(</span><span class="n">n_components</span><span class="o">=</span><span class="mi">5</span><span class="p">)</span>
+<span class="n">pca</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">temperature</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+
+<span class="n">coordinates</span> <span class="o">=</span> <span class="n">pca</span><span class="o">.</span><span class="n">transform</span><span class="p">(</span><span class="n">temperature</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+<span class="n">reconstructed</span> <span class="o">=</span> <span class="n">pca</span><span class="o">.</span><span class="n">inverse_transform</span><span class="p">(</span><span class="n">coordinates</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">pca</span><span class="o">.</span><span class="n">components_</span><span class="o">.</span><span class="n">shape</span><span class="p">,</span> <span class="n">pca</span><span class="o">.</span><span class="n">explained_variance_ratio_</span><span class="p">)</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">MergeablePCA</span></code> is scikit-learn style: <code class="docutils literal notranslate"><span class="pre">fit</span></code> returns the estimator, fitted
+attributes end in an underscore, and <code class="docutils literal notranslate"><span class="pre">y</span></code> is accepted and ignored. It does
+not require scikit-learn.</p>
+<p>The lower-level primitives are also public:</p>
+<dl class="simple">
+<dt><code class="docutils literal notranslate"><span class="pre">local_pca(block,</span> <span class="pre">rank=None)</span></code></dt><dd><p>Summarize one 2-D NumPy block as a <code class="docutils literal notranslate"><span class="pre">PCASummary</span></code>. <code class="docutils literal notranslate"><span class="pre">rank=None</span></code> keeps the
+full local rank.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">local_pca_from_chunk(chunk,</span> <span class="pre">rank=None,</span> <span class="pre">axis_names=None,</span> <span class="pre">feature_axes=None,</span> <span class="pre">sample_axes=None)</span></code></dt><dd><p>Summarize one bridge-local NumPy chunk, applying the same axis policy as
+the estimator before calling <code class="docutils literal notranslate"><span class="pre">local_pca</span></code>.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">merge_pca(a,</span> <span class="pre">b)</span></code></dt><dd><p>Merge two summaries of disjoint samples exactly. The merge carries the
+classical Chan-Golub-LeVeque mean correction, so no source sample is
+needed.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">merge_tree(summaries)</span></code></dt><dd><p>Reduce several summaries with a balanced pairwise tree.</p>
+</dd>
+</dl>
+<p>Two parameters control the accuracy/bandwidth trade-off:</p>
+<dl class="simple">
+<dt><code class="docutils literal notranslate"><span class="pre">local_rank</span></code></dt><dd><p>Maximum rank retained per leaf. The default, <code class="docutils literal notranslate"><span class="pre">None</span></code>, keeps the full
+local rank and makes the merge exact. A smaller value shrinks what crosses
+a process boundary at the cost of the discarded variance.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">feature_axes</span></code> / <code class="docutils literal notranslate"><span class="pre">sample_axes</span></code></dt><dd><p>For arrays with more than two dimensions, state which axes are features
+and which are samples. Names or positions are accepted. If neither is
+given, the axes left whole by the Dask chunking are the features and the
+split axes are the samples; if that is ambiguous, the last axis is used.
+A 2-D array needs no configuration.</p>
+</dd>
+</dl>
+<p>For a Dask array, the complete feature dimension must live in a single chunk.
+A summary that would not be smaller than the data it describes is refused;
+pass <code class="docutils literal notranslate"><span class="pre">local_rank</span></code> below the sample count, or choose the other axis
+partition.</p>
 </section>
 <section id="execution-guarantees-and-assumptions">
 <h2>Execution guarantees and assumptions<a class="headerlink" href="#execution-guarantees-and-assumptions" title="Link to this heading">¶</a></h2>
@@ -650,19 +714,23 @@ result. All participating bridges must enter these operations in compatible
 order.</p>
 </dd>
 <dt>Feedback ordering</dt><dd><p><code class="docutils literal notranslate"><span class="pre">Deisa.set</span></code> stores timestamped feedback in per-key queues. For each key,
-feedback timesteps must be strictly increasing. <code class="docutils literal notranslate"><span class="pre">Bridge.get</span></code> returns
-<code class="docutils literal notranslate"><span class="pre">None</span></code> for missing values, and may miss values that are too old for the
-retained queue.</p>
+feedback timesteps must be strictly increasing. <code class="docutils literal notranslate"><span class="pre">Bridge.get</span></code> returns its
+<code class="docutils literal notranslate"><span class="pre">default</span></code> argument (<code class="docutils literal notranslate"><span class="pre">None</span></code> by default) for missing values, and may miss
+values that are too old for the retained queue.</p>
 </dd>
-<dt>Data locality</dt><dd><p><code class="docutils literal notranslate"><span class="pre">Bridge.send</span></code> stores chunks in Ray’s object store under the local
-scheduling actor. Dask graphs are then scheduled by Ray, with optional
-experimental distributed scheduling controlled by project configuration.</p>
+<dt>Data locality</dt><dd><p><code class="docutils literal notranslate"><span class="pre">Bridge.send</span></code> stores chunks in Ray’s object store and forwards their
+references to the local scheduling actor. Dask graphs are then scheduled
+by Ray. The experimental distributed scheduler is enabled with
+<code class="docutils literal notranslate"><span class="pre">DEISA_DISTRIBUTED_SCHEDULING</span></code>.</p>
 </dd>
 </dl>
 </section>
 <section id="current-limitations">
 <h2>Current limitations<a class="headerlink" href="#current-limitations" title="Link to this heading">¶</a></h2>
 <ul class="simple">
+<li><p>The <code class="docutils literal notranslate"><span class="pre">distributed</span></code> library (<code class="docutils literal notranslate"><span class="pre">dask.distributed</span></code>) cannot be used together
+with <code class="docutils literal notranslate"><span class="pre">deisa-ray</span></code>. DEISA installs its own Dask-on-Ray scheduler, so
+<code class="docutils literal notranslate"><span class="pre">distributed</span></code> must not be installed or used alongside it.</p></li>
 <li><p>Feedback is for small Python objects. Distributed-array feedback from
 analytics back to simulation is not part of the current user API.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">Bridge.send</span></code> expects CPU <code class="docutils literal notranslate"><span class="pre">numpy.ndarray</span></code> inputs.</p></li>
@@ -679,10 +747,10 @@ not the concrete user API of this Ray implementation today.</p></li>
 <span class="n">comm</span> <span class="o">=</span> <span class="n">MPI</span><span class="o">.</span><span class="n">COMM_WORLD</span>
 <span class="n">bridge</span> <span class="o">=</span> <span class="n">Bridge</span><span class="p">(</span>
     <span class="n">arrays_metadata</span><span class="o">=</span><span class="p">{</span>
-        <span class="s2">&quot;temperature&quot;</span><span class="p">:</span> <span class="p">{</span>
-            <span class="s2">&quot;global_shape&quot;</span><span class="p">:</span> <span class="p">(</span><span class="mi">256</span><span class="p">,</span> <span class="mi">256</span><span class="p">),</span>
-            <span class="s2">&quot;chunk_shape&quot;</span><span class="p">:</span> <span class="p">(</span><span class="mi">64</span><span class="p">,</span> <span class="mi">64</span><span class="p">),</span>
-            <span class="s2">&quot;chunk_position&quot;</span><span class="p">:</span> <span class="n">chunk_position</span><span class="p">,</span>
+        <span class="s2">"temperature"</span><span class="p">:</span> <span class="p">{</span>
+            <span class="s2">"global_shape"</span><span class="p">:</span> <span class="p">(</span><span class="mi">256</span><span class="p">,</span> <span class="mi">256</span><span class="p">),</span>
+            <span class="s2">"chunk_shape"</span><span class="p">:</span> <span class="p">(</span><span class="mi">64</span><span class="p">,</span> <span class="mi">64</span><span class="p">),</span>
+            <span class="s2">"chunk_position"</span><span class="p">:</span> <span class="n">chunk_position</span><span class="p">,</span>
         <span class="p">},</span>
     <span class="p">},</span>
     <span class="n">comm</span><span class="o">=</span><span class="n">comm</span><span class="p">,</span>
@@ -690,7 +758,7 @@ not the concrete user API of this Ray implementation today.</p></li>
 
 <span class="k">for</span> <span class="n">timestep</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">10</span><span class="p">):</span>
     <span class="n">bridge</span><span class="o">.</span><span class="n">send</span><span class="p">(</span>
-        <span class="n">array_name</span><span class="o">=</span><span class="s2">&quot;temperature&quot;</span><span class="p">,</span>
+        <span class="n">array_name</span><span class="o">=</span><span class="s2">"temperature"</span><span class="p">,</span>
         <span class="n">chunk</span><span class="o">=</span><span class="n">make_temperature_chunk</span><span class="p">(</span><span class="n">timestep</span><span class="p">),</span>
         <span class="n">timestep</span><span class="o">=</span><span class="n">timestep</span><span class="p">,</span>
     <span class="p">)</span>
@@ -701,14 +769,14 @@ not the concrete user API of this Ray implementation today.</p></li>
 <p>Analytics:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">deisa</span> <span class="o">=</span> <span class="n">Deisa</span><span class="p">()</span>
 
-<span class="nd">@deisa</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Window</span><span class="p">(</span><span class="s2">&quot;temperature&quot;</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="mi">3</span><span class="p">))</span>
+<span class="nd">@deisa</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Window</span><span class="p">(</span><span class="s2">"temperature"</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="mi">3</span><span class="p">))</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">analyze_temperature</span><span class="p">(</span><span class="n">temperature</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">DeisaArray</span><span class="p">]):</span>
     <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">temperature</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mi">3</span><span class="p">:</span>
         <span class="k">return</span>
 
     <span class="n">newest</span> <span class="o">=</span> <span class="n">temperature</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
     <span class="n">mean_value</span> <span class="o">=</span> <span class="n">newest</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span><span class="o">.</span><span class="n">compute</span><span class="p">()</span>
-    <span class="nb">print</span><span class="p">(</span><span class="s2">&quot;timestep&quot;</span><span class="p">,</span> <span class="n">newest</span><span class="o">.</span><span class="n">t</span><span class="p">,</span> <span class="s2">&quot;mean&quot;</span><span class="p">,</span> <span class="n">mean_value</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"timestep"</span><span class="p">,</span> <span class="n">newest</span><span class="o">.</span><span class="n">t</span><span class="p">,</span> <span class="s2">"mean"</span><span class="p">,</span> <span class="n">mean_value</span><span class="p">)</span>
 
 <span class="n">deisa</span><span class="o">.</span><span class="n">execute_callbacks</span><span class="p">()</span>
 </pre></div>
@@ -821,6 +889,7 @@ not the concrete user API of this Ray implementation today.</p></li>
 <li><a class="reference internal" href="#to-hdf5"><code class="docutils literal notranslate"><span class="pre">to_hdf5</span></code></a></li>
 </ul>
 </li>
+<li><a class="reference internal" href="#mergeable-pca">Mergeable PCA</a></li>
 <li><a class="reference internal" href="#execution-guarantees-and-assumptions">Execution guarantees and assumptions</a></li>
 <li><a class="reference internal" href="#current-limitations">Current limitations</a></li>
 <li><a class="reference internal" href="#minimal-end-to-end-shape">Minimal end-to-end shape</a></li>

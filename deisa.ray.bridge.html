@@ -204,6 +204,7 @@
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.config.html">deisa.ray.config module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.errors.html">deisa.ray.errors module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.head_node.html">deisa.ray.head_node module</a></li>
+<li class="toctree-l2"><a class="reference internal" href="deisa.ray.mergeable_pca.html">deisa.ray.mergeable_pca module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.scheduling_actor.html">deisa.ray.scheduling_actor module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.types.html">deisa.ray.types module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.utils.html">deisa.ray.utils module</a></li>
@@ -257,7 +258,7 @@ register their data chunks and exchange information with analytics running on
 top of Ray.</p>
 <dl class="py class">
 <dt class="sig sig-object py" id="deisa.ray.bridge.Bridge">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">deisa.ray.bridge.</span></span><span class="sig-name descname"><span class="pre">Bridge</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">comm</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ICommunicator</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">arrays_metadata</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Dict</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/deisa/ray/bridge.html#Bridge"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#deisa.ray.bridge.Bridge" title="Link to this definition">¶</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">deisa.ray.bridge.</span></span><span class="sig-name descname"><span class="pre">Bridge</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">comm</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ICommunicator</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">arrays_metadata</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/deisa/ray/bridge.html#Bridge"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#deisa.ray.bridge.Bridge" title="Link to this definition">¶</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">IBridge</span></code></p>
 <p>Bridge between MPI ranks and Ray cluster for distributed array processing.</p>
 <p>Each Bridge instance is created by an MPI rank to connect to the Ray cluster
@@ -273,18 +274,74 @@ derived from <code class="docutils literal notranslate"><span class="pre">comm.G
 <li><p><strong>scheduling_actor_cls</strong> (<em>Type</em><em>, </em><em>optional</em>) – Class used to materialize the scheduling actor. Defaults to
 <code class="xref py py-class docutils literal notranslate"><span class="pre">deisa.ray.scheduling_actor.SchedulingActor</span></code>.</p></li>
 <li><p><strong>_init_retries</strong> (<em>int</em><em>, </em><em>optional</em>) – Number of attempts to create and ready the node actor. Defaults to 3.</p></li>
-<li><p><strong>object_store_memory_timeout_s</strong> (<em>float</em><em> or </em><em>None</em><em>, </em><em>optional</em>) – Maximum time to wait for Ray object store memory before raising
-<code class="docutils literal notranslate"><span class="pre">MemoryError</span></code>. Defaults to 100 seconds. Set to <code class="docutils literal notranslate"><span class="pre">None</span></code> to wait forever.</p></li>
 </ul>
 </dd>
 </dl>
 <dl class="py attribute">
+<dt class="sig sig-object py" id="deisa.ray.bridge.Bridge.bridge_id">
+<span class="sig-name descname"><span class="pre">bridge_id</span></span><a class="headerlink" href="#deisa.ray.bridge.Bridge.bridge_id" title="Link to this definition">¶</a></dt>
+<dd><p>Rank-derived identifier of this bridge, taken from
+<code class="docutils literal notranslate"><span class="pre">comm.Get_rank()</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>int</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="deisa.ray.bridge.Bridge.arrays_metadata">
+<span class="sig-name descname"><span class="pre">arrays_metadata</span></span><a class="headerlink" href="#deisa.ray.bridge.Bridge.arrays_metadata" title="Link to this definition">¶</a></dt>
+<dd><p>Validated copy of the array metadata, including the sentinel array
+added by bridge <code class="docutils literal notranslate"><span class="pre">0</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>dict[str, dict]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="deisa.ray.bridge.Bridge.comm">
+<span class="sig-name descname"><span class="pre">comm</span></span><a class="headerlink" href="#deisa.ray.bridge.Bridge.comm" title="Link to this definition">¶</a></dt>
+<dd><p>Communicator used for collective operations.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>deisa.core.ICommunicator</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
 <dt class="sig sig-object py" id="deisa.ray.bridge.Bridge.node_id">
 <span class="sig-name descname"><span class="pre">node_id</span></span><a class="headerlink" href="#deisa.ray.bridge.Bridge.node_id" title="Link to this definition">¶</a></dt>
-<dd><p>The ID of the node this Bridge is associated with.</p>
+<dd><p>The ID of the Ray node this bridge is associated with.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>str</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="deisa.ray.bridge.Bridge.node_actor">
+<span class="sig-name descname"><span class="pre">node_actor</span></span><a class="headerlink" href="#deisa.ray.bridge.Bridge.node_actor" title="Link to this definition">¶</a></dt>
+<dd><p>Detached scheduling actor that receives this bridge’s chunks.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>RayActorHandle</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="deisa.ray.bridge.Bridge.head_actor">
+<span class="sig-name descname"><span class="pre">head_actor</span></span><a class="headerlink" href="#deisa.ray.bridge.Bridge.head_actor" title="Link to this definition">¶</a></dt>
+<dd><p>Cached handle to the global head actor; populated lazily by
+<a class="reference internal" href="#deisa.ray.bridge.Bridge.get" title="deisa.ray.bridge.Bridge.get"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get()</span></code></a>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>RayActorHandle or None</p>
 </dd>
 </dl>
 </dd></dl>
@@ -293,14 +350,16 @@ derived from <code class="docutils literal notranslate"><span class="pre">comm.G
 <p>The Bridge automatically initializes Ray if it hasn’t been initialized yet.
 The scheduling actor is created with a detached lifetime to persist beyond
 the Bridge initialization. The actor uses node affinity scheduling to ensure
-it runs on the specified node.</p>
+it runs on the specified node. Construction is collective: after all
+metadata is exchanged, every rank enters <code class="docutils literal notranslate"><span class="pre">comm.barrier()</span></code> and then asks
+its node actor to finalize registration.</p>
 <p class="rubric">Examples</p>
 <p>Create a bridge for a simulation rank that owns one array <code class="docutils literal notranslate"><span class="pre">temperature</span></code>:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">arrays_metadata</span> <span class="o">=</span> <span class="p">{</span>
-    <span class="s2">&quot;temperature&quot;</span><span class="p">:</span> <span class="p">{</span>
-        <span class="s2">&quot;global_shape&quot;</span><span class="p">:</span> <span class="p">(</span><span class="mi">40</span><span class="p">,</span> <span class="mi">40</span><span class="p">),</span>
-        <span class="s2">&quot;chunk_shape&quot;</span><span class="p">:</span> <span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="mi">10</span><span class="p">),</span>
-        <span class="s2">&quot;chunk_position&quot;</span><span class="p">:</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span>
+    <span class="s2">"temperature"</span><span class="p">:</span> <span class="p">{</span>
+        <span class="s2">"global_shape"</span><span class="p">:</span> <span class="p">(</span><span class="mi">40</span><span class="p">,</span> <span class="mi">40</span><span class="p">),</span>
+        <span class="s2">"chunk_shape"</span><span class="p">:</span> <span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="mi">10</span><span class="p">),</span>
+        <span class="s2">"chunk_position"</span><span class="p">:</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span>
     <span class="p">}</span>
 <span class="p">}</span>
 <span class="n">bridge</span> <span class="o">=</span> <span class="n">Bridge</span><span class="p">(</span>
@@ -309,7 +368,7 @@ it runs on the specified node.</p>
 <span class="p">)</span>
 
 <span class="n">bridge</span><span class="o">.</span><span class="n">send</span><span class="p">(</span>
-    <span class="n">array_name</span><span class="o">=</span><span class="s2">&quot;temperature&quot;</span><span class="p">,</span>
+    <span class="n">array_name</span><span class="o">=</span><span class="s2">"temperature"</span><span class="p">,</span>
     <span class="n">chunk</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="mi">10</span><span class="p">,</span> <span class="mi">10</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">),</span>
     <span class="n">timestep</span><span class="o">=</span><span class="mi">0</span>
 <span class="p">)</span>
@@ -321,9 +380,16 @@ it runs on the specified node.</p>
 <dd><p>Close the bridge by signaling analytics that the simulation finished.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>timestep</strong> (<em>int</em>) – The timestep index corresponding to the sentinel chunk.</p>
+<dd class="field-odd"><p><strong>timestep</strong> (<em>int</em>) – The timestep index attached to the sentinel chunk, normally the
+first timestep after the last real send.</p>
 </dd>
 </dl>
+<p class="rubric">Notes</p>
+<p>All participating bridges must call <code class="docutils literal notranslate"><span class="pre">close</span></code> because the method
+starts with a communicator barrier. Only bridge <code class="docutils literal notranslate"><span class="pre">0</span></code> sends the
+<code class="docutils literal notranslate"><span class="pre">__deisa_last_iteration_array</span></code> sentinel; analytics stop when that
+sentinel is dequeued. The method is idempotent: after the first call
+it returns immediately.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -390,13 +456,20 @@ data is processed by the node actor.</p>
 </dd>
 </dl>
 <p class="rubric">Notes</p>
-<p>The chunk is stored in Ray’s object store with the node actor as the owner,
-ensuring the reference persists even after the simulation script terminates.
-This method blocks until the node actor has the chunk.</p>
+<p>The chunk is copied into Ray’s object store from the calling process
+and only its reference is sent to the node actor. The call blocks
+until the node actor has accepted the chunk and has either forwarded
+the node’s complete set of chunks for this timestep to the head actor
+or joined the wait for that to happen.</p>
+<p>Only <a class="reference internal" href="deisa.ray.errors.html#deisa.ray.errors.ContractError" title="deisa.ray.errors.ContractError"><code class="xref py py-class docutils literal notranslate"><span class="pre">ContractError</span></code></a> is re-raised.
+Unexpected errors are reported to stderr by the default exception
+handler and swallowed so that a transient analytics failure does not
+crash the simulation. Callers that need strict failure semantics
+should use the lower-level actor API.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
 <dd class="field-odd"><p><a class="reference internal" href="deisa.ray.errors.html#deisa.ray.errors.ContractError" title="deisa.ray.errors.ContractError"><strong>ContractError</strong></a> – When the scheduling node detects a contract violation for the
-    provided chunk.</p>
+    provided chunk, for example an undeclared array name.</p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p>Blocks until the node actor processes the chunk.</p>
@@ -468,7 +541,12 @@ This method blocks until the node actor has the chunk.</p>
             <ul>
 <li><a class="reference internal" href="#">deisa.ray.bridge module</a><ul>
 <li><a class="reference internal" href="#deisa.ray.bridge.Bridge"><code class="docutils literal notranslate"><span class="pre">Bridge</span></code></a><ul>
+<li><a class="reference internal" href="#deisa.ray.bridge.Bridge.bridge_id"><code class="docutils literal notranslate"><span class="pre">Bridge.bridge_id</span></code></a></li>
+<li><a class="reference internal" href="#deisa.ray.bridge.Bridge.arrays_metadata"><code class="docutils literal notranslate"><span class="pre">Bridge.arrays_metadata</span></code></a></li>
+<li><a class="reference internal" href="#deisa.ray.bridge.Bridge.comm"><code class="docutils literal notranslate"><span class="pre">Bridge.comm</span></code></a></li>
 <li><a class="reference internal" href="#deisa.ray.bridge.Bridge.node_id"><code class="docutils literal notranslate"><span class="pre">Bridge.node_id</span></code></a></li>
+<li><a class="reference internal" href="#deisa.ray.bridge.Bridge.node_actor"><code class="docutils literal notranslate"><span class="pre">Bridge.node_actor</span></code></a></li>
+<li><a class="reference internal" href="#deisa.ray.bridge.Bridge.head_actor"><code class="docutils literal notranslate"><span class="pre">Bridge.head_actor</span></code></a></li>
 <li><a class="reference internal" href="#deisa.ray.bridge.Bridge.close"><code class="docutils literal notranslate"><span class="pre">Bridge.close()</span></code></a></li>
 <li><a class="reference internal" href="#deisa.ray.bridge.Bridge.get"><code class="docutils literal notranslate"><span class="pre">Bridge.get()</span></code></a></li>
 <li><a class="reference internal" href="#deisa.ray.bridge.Bridge.send"><code class="docutils literal notranslate"><span class="pre">Bridge.send()</span></code></a></li>

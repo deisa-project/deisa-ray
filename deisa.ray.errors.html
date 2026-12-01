@@ -204,6 +204,7 @@
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.config.html">deisa.ray.config module</a></li>
 <li class="toctree-l2 current current-page"><a class="current reference internal" href="#">deisa.ray.errors module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.head_node.html">deisa.ray.head_node module</a></li>
+<li class="toctree-l2"><a class="reference internal" href="deisa.ray.mergeable_pca.html">deisa.ray.mergeable_pca module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.scheduling_actor.html">deisa.ray.scheduling_actor module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.types.html">deisa.ray.types module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.utils.html">deisa.ray.utils module</a></li>
@@ -251,11 +252,15 @@
         <article role="main" id="furo-main-content">
           <section id="module-deisa.ray.errors">
 <span id="deisa-ray-errors-module"></span><h1>deisa.ray.errors module<a class="headerlink" href="#module-deisa.ray.errors" title="Link to this heading">¶</a></h1>
+<p>Exception types and the default error reporter used across deisa-ray.</p>
+<p><a class="reference internal" href="#deisa.ray.errors.ContractError" title="deisa.ray.errors.ContractError"><code class="xref py py-class docutils literal notranslate"><span class="pre">ContractError</span></code></a> is raised when the simulation sends data in a way the
+analytics side cannot accept, for example a chunk for an array that was never
+declared. <a class="reference internal" href="#deisa.ray.errors.ConfigError" title="deisa.ray.errors.ConfigError"><code class="xref py py-class docutils literal notranslate"><span class="pre">ConfigError</span></code></a> reports unsupported configuration values.</p>
 <dl class="py exception">
 <dt class="sig sig-object py" id="deisa.ray.errors.ConfigError">
 <span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">deisa.ray.errors.</span></span><span class="sig-name descname"><span class="pre">ConfigError</span></span><a class="reference internal" href="_modules/deisa/ray/errors.html#ConfigError"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#deisa.ray.errors.ConfigError" title="Link to this definition">¶</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">RuntimeError</span></code></p>
-<p>Raised when configuration is mutated after it has been locked.</p>
+<p>Raised when a configuration value is missing, malformed, or unsupported.</p>
 </dd></dl>
 
 <dl class="py exception">
@@ -263,6 +268,8 @@
 <span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">deisa.ray.errors.</span></span><span class="sig-name descname"><span class="pre">ContractError</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">message</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'Contract</span> <span class="pre">not</span> <span class="pre">satisfied.'</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/deisa/ray/errors.html#ContractError"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#deisa.ray.errors.ContractError" title="Link to this definition">¶</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">Exception</span></code></p>
 <p>Exception raised when a contract or invariant is violated.</p>
+<p>The bridge layer re-raises this exception to the simulation so that a
+misconfigured array or chunk is reported instead of being silently dropped.</p>
 </dd></dl>
 
 </section>

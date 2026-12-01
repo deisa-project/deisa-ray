@@ -203,6 +203,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../deisa.ray.config.html">deisa.ray.config module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../deisa.ray.errors.html">deisa.ray.errors module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../deisa.ray.head_node.html">deisa.ray.head_node module</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../deisa.ray.mergeable_pca.html">deisa.ray.mergeable_pca module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../deisa.ray.scheduling_actor.html">deisa.ray.scheduling_actor module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../deisa.ray.types.html">deisa.ray.types module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../deisa.ray.utils.html">deisa.ray.utils module</a></li>
@@ -243,29 +244,41 @@
         </div>
         <article role="main" id="furo-main-content">
           <h1>Source code for deisa.ray.types</h1><div class="highlight"><pre>
-<span></span><span class="kn">import</span><span class="w"> </span><span class="nn">asyncio</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">defaultdict</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
+<span></span><span class="sd">"""Data structures shared by the bridge, the actors, and the Dask scheduler.</span>
+
+<span class="sd">The module contains both the public callback types (:class:`Window`,</span>
+<span class="sd">:class:`DeisaArray`) and the internal bookkeeping used while chunks travel</span>
+<span class="sd">from simulation ranks to analytics: per-array metadata on a scheduling actor,</span>
+<span class="sd">per-graph scheduling state, and HDF5 helpers.</span>
+<span class="sd">"""</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">asyncio</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">TypeAlias</span><span class="p">,</span> <span class="n">Literal</span><span class="p">,</span> <span class="n">Callable</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">pathlib</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">defaultdict</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span><span class="p">,</span> <span class="n">field</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Literal</span><span class="p">,</span> <span class="n">TypeAlias</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">dask.array</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">da</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">dask.highlevelgraph</span><span class="w"> </span><span class="kn">import</span> <span class="n">HighLevelGraph</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">dask.delayed</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dask.highlevelgraph</span><span class="w"> </span><span class="kn">import</span> <span class="n">HighLevelGraph</span>
+
 <span class="kn">import</span><span class="w"> </span><span class="nn">ray</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">ray.actor</span>
-
-<span class="kn">import</span><span class="w"> </span><span class="nn">pathlib</span>
-
 <span class="kn">from</span><span class="w"> </span><span class="nn">deisa.ray</span><span class="w"> </span><span class="kn">import</span> <span class="n">Timestep</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">deisa.ray._async_dict</span><span class="w"> </span><span class="kn">import</span> <span class="n">AsyncDict</span>
 
+<span class="c1"># A Ray reference that points to another reference (a "ref of a ref"). The</span>
+<span class="c1"># extra indirection lets actors fetch each other's results without blocking.</span>
 <span class="nb">type</span> <span class="n">DoubleRef</span> <span class="o">=</span> <span class="n">ray</span><span class="o">.</span><span class="n">ObjectRef</span>
+<span class="c1"># Scheduling actors are identified by their Ray node ID, which is a string.</span>
 <span class="nb">type</span> <span class="n">ActorID</span> <span class="o">=</span> <span class="nb">str</span>
-<span class="c1"># anything used in dask to represent a task key (usually it&#39;s a tuple)</span>
+<span class="c1"># Anything Dask uses to represent a task key (usually a tuple).</span>
 <span class="nb">type</span> <span class="n">GraphKey</span> <span class="o">=</span> <span class="n">Any</span>
-<span class="c1"># GraphValue can be any of: ChunkRef, ScheduledByOtherActor, or anything used in Dask to represent a task value.</span>
+<span class="c1"># A graph value can be a ChunkRef, a ScheduledByOtherActor marker, a Dask</span>
+<span class="c1"># task, or any other value accepted by the Dask graph format.</span>
 <span class="nb">type</span> <span class="n">GraphValue</span> <span class="o">=</span> <span class="n">Any</span>
 <span class="n">RayActorHandle</span><span class="p">:</span> <span class="n">TypeAlias</span> <span class="o">=</span> <span class="n">ray</span><span class="o">.</span><span class="n">actor</span><span class="o">.</span><span class="n">ActorHandle</span>
 
@@ -273,7 +286,7 @@
 <div class="viewcode-block" id="ArrayPerTimestep">
 <a class="viewcode-back" href="../../../deisa.ray.types.html#deisa.ray.types.ArrayPerTimestep">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">ArrayPerTimestep</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Internal class tracking chunks for a specific array and timestep.</span>
 
 <span class="sd">    Tracks the per-timestep chunks owned by a single scheduling actor. Each</span>
@@ -281,19 +294,22 @@
 
 <span class="sd">    Attributes</span>
 <span class="sd">    ----------</span>
-<span class="sd">    chunks_ready_event : asyncio.Event</span>
-<span class="sd">        Triggered when all chunks for this timestep owned by the node actor</span>
-<span class="sd">        have arrived and been forwarded to the head actor.</span>
+<span class="sd">    chunks_ready_future : asyncio.Future</span>
+<span class="sd">        Completed once every chunk for this timestep owned by the node actor</span>
+<span class="sd">        has arrived and has been forwarded to the head actor. Bridges that</span>
+<span class="sd">        arrive first wait on this future so all callers return at the same</span>
+<span class="sd">        point.</span>
 <span class="sd">    local_chunks : AsyncDict[int, ray.ObjectRef | bytes]</span>
-<span class="sd">        Mapping of ``bridge_id`` to the double ObjectRef for that chunk. Once</span>
-<span class="sd">        forwarded to the head actor the value is replaced with pickled bytes</span>
-<span class="sd">        to free memory.</span>
+<span class="sd">        Mapping of ``bridge_id`` to the Ray ``ObjectRef`` for that chunk. After</span>
+<span class="sd">        the chunks are forwarded to the head actor, each value is replaced by</span>
+<span class="sd">        the pickled reference so the actor no longer holds a live handle.</span>
 <span class="sd">    dtype : np.dtype or None</span>
-<span class="sd">        Dtype shared by all chunks received for this array timestep.</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">        Dtype shared by all chunks received for this array timestep. The first</span>
+<span class="sd">        chunk sets it; later chunks must match.</span>
+<span class="sd">    """</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;Create the readiness event and the async storage for local chunks.&quot;&quot;&quot;</span>
+<span class="w">        </span><span class="sd">"""Create the readiness event and the async storage for local chunks."""</span>
         <span class="c1"># Triggered when all the chunks are ready</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">chunks_ready_future</span><span class="p">:</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">Future</span> <span class="o">=</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">Future</span><span class="p">()</span>
 
@@ -306,7 +322,7 @@
 <div class="viewcode-block" id="PartialArray">
 <a class="viewcode-back" href="../../../deisa.ray.types.html#deisa.ray.types.PartialArray">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">PartialArray</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Internal class tracking metadata and chunks for an array.</span>
 
 <span class="sd">    Maintains metadata for a single array on one scheduling actor, including</span>
@@ -315,8 +331,10 @@
 <span class="sd">    Attributes</span>
 <span class="sd">    ----------</span>
 <span class="sd">    ready_event : asyncio.Event</span>
-<span class="sd">        Set once all local bridges have provided metadata for the array and</span>
-<span class="sd">        the head actor has been notified.</span>
+<span class="sd">        Reserved for signalling that all local bridges have provided metadata</span>
+<span class="sd">        for the array. It is initialized here but is not currently set or</span>
+<span class="sd">        awaited; readiness is enforced by the bridge barrier and</span>
+<span class="sd">        ``SchedulingActor.finalize_registration`` instead.</span>
 <span class="sd">    chunks_contained_meta : set[tuple[int, tuple[int, ...], tuple[int, ...]]]</span>
 <span class="sd">        Metadata tuples ``(bridge_id, chunk_position, chunk_size)`` for the</span>
 <span class="sd">        chunks owned by this actor.</span>
@@ -325,12 +343,12 @@
 <span class="sd">        lookup when forwarding payloads.</span>
 <span class="sd">    per_timestep_arrays : AsyncDict[Timestep, ArrayPerTimestep]</span>
 <span class="sd">        Per-timestep structures that hold chunk references as they arrive.</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    """</span>
 
     <span class="c1"># TODO add types</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;Initialise per-array metadata containers and readiness flag.&quot;&quot;&quot;</span>
+<span class="w">        </span><span class="sd">"""Initialise per-array metadata containers and readiness flag."""</span>
         <span class="c1"># Indicates if register_partial_array method has been called for this array.</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">ready_event</span> <span class="o">=</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">Event</span><span class="p">()</span>
 
@@ -347,7 +365,7 @@
 <a class="viewcode-back" href="../../../deisa.ray.types.html#deisa.ray.types.ScheduledByOtherActor">[docs]</a>
 <span class="nd">@dataclass</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">ScheduledByOtherActor</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Represents a task that is scheduled by another actor.</span>
 
 <span class="sd">    This class is used as a placeholder in Dask task graphs to indicate</span>
@@ -357,15 +375,17 @@
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
-<span class="sd">    actor_id : int</span>
-<span class="sd">        The ID of the scheduling actor that should schedule this task.</span>
+<span class="sd">    actor_id : ActorID</span>
+<span class="sd">        Identifier (a Ray node ID string) of the scheduling actor that owns</span>
+<span class="sd">        the task this marker stands for.</span>
 
 <span class="sd">    Notes</span>
 <span class="sd">    -----</span>
 <span class="sd">    This is used to handle cross-actor task dependencies in distributed</span>
 <span class="sd">    Dask computations where different parts of the task graph are handled</span>
-<span class="sd">    by different scheduling actors.</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    by different scheduling actors. :meth:`SchedulingActor.schedule_graph`</span>
+<span class="sd">    replaces each marker with a remote ``get_value`` call.</span>
+<span class="sd">    """</span>
 
     <span class="n">actor_id</span><span class="p">:</span> <span class="n">ActorID</span></div>
 
@@ -374,7 +394,7 @@
 <div class="viewcode-block" id="GraphInfo">
 <a class="viewcode-back" href="../../../deisa.ray.types.html#deisa.ray.types.GraphInfo">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">GraphInfo</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Information about graphs and their scheduling.</span>
 
 <span class="sd">    Tracks scheduling status and produced references for a Dask task graph</span>
@@ -383,14 +403,16 @@
 <span class="sd">    Attributes</span>
 <span class="sd">    ----------</span>
 <span class="sd">    scheduled_event : asyncio.Event</span>
-<span class="sd">        Event set once the graph has been submitted to Ray.</span>
-<span class="sd">    refs : dict[str, ray.ObjectRef]</span>
+<span class="sd">        Event set once the graph has been submitted to Ray and all result</span>
+<span class="sd">        references are known.</span>
+<span class="sd">    refs : dict[GraphKey, ray.ObjectRef]</span>
 <span class="sd">        Mapping from task key to the *double* Ray ObjectRef returned by the</span>
-<span class="sd">        patched Dask-on-Ray scheduler.</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">        patched Dask-on-Ray scheduler. Task keys are normally tuples, and</span>
+<span class="sd">        seeded ``initial_refs`` are stored here too.</span>
+<span class="sd">    """</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;Create the scheduling event and storage for result references.&quot;&quot;&quot;</span>
+<span class="w">        </span><span class="sd">"""Create the scheduling event and storage for result references."""</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">scheduled_event</span> <span class="o">=</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">Event</span><span class="p">()</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">refs</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">ray</span><span class="o">.</span><span class="n">ObjectRef</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span></div>
 
@@ -400,7 +422,7 @@
 <a class="viewcode-back" href="../../../deisa.ray.types.html#deisa.ray.types.ChunkRef">[docs]</a>
 <span class="nd">@dataclass</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">ChunkRef</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Represents a chunk of an array in a Dask task graph.</span>
 
 <span class="sd">    This class is used as a placeholder in Dask task graphs to represent a</span>
@@ -413,8 +435,8 @@
 <span class="sd">    ref : ray.ObjectRef</span>
 <span class="sd">        Ray ObjectRef that eventually points to the chunk data. This is a</span>
 <span class="sd">        ``ref`` of a ``ref`` produced by the patched Dask scheduler.</span>
-<span class="sd">    actorid : int</span>
-<span class="sd">        The ID of the scheduling actor that owns this chunk.</span>
+<span class="sd">    actorid : ActorID</span>
+<span class="sd">        Ray node ID (a string) of the scheduling actor that owns this chunk.</span>
 <span class="sd">    array_name : str</span>
 <span class="sd">        The real name of the array, without the timestep suffix.</span>
 <span class="sd">    timestep : Timestep</span>
@@ -427,7 +449,7 @@
 <span class="sd">    This class is used to prevent Dask from inlining simple tuples in the</span>
 <span class="sd">    task graph, which would break the scheduling mechanism. The behavior</span>
 <span class="sd">    may change in newer versions of Dask.</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    """</span>
 
     <span class="n">ref</span><span class="p">:</span> <span class="n">ray</span><span class="o">.</span><span class="n">ObjectRef</span>
     <span class="n">actorid</span><span class="p">:</span> <span class="nb">int</span>
@@ -441,22 +463,25 @@
 <a class="viewcode-back" href="../../../deisa.ray.types.html#deisa.ray.types.Window">[docs]</a>
 <span class="nd">@dataclass</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Window</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Description of an array with optional windowing support.</span>
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
 <span class="sd">    name : str</span>
-<span class="sd">        Name of the array passed to a registered analytics callback.</span>
-<span class="sd">    size : int, optional</span>
+<span class="sd">        Name of the array passed to a registered analytics callback. It must</span>
+<span class="sd">        match a key in the bridge's ``arrays_metadata`` and the name used in</span>
+<span class="sd">        ``Bridge.send``.</span>
+<span class="sd">    size : int or None, optional</span>
 <span class="sd">        Number of latest timesteps to pass for this array. Defaults to 1.</span>
+<span class="sd">        ``None`` is treated like 1 when the callback arguments are built.</span>
 
 <span class="sd">    Examples</span>
 <span class="sd">    --------</span>
 <span class="sd">    Request the latest five ``temperature`` arrays in a callback::</span>
 
-<span class="sd">        deisa.register_callback(callback, Window(&quot;temperature&quot;, size=5))</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">        deisa.register_callback(callback, Window("temperature", size=5))</span>
+<span class="sd">    """</span>
 
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">size</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1</span></div>
@@ -470,7 +495,7 @@
 <a class="viewcode-back" href="../../../deisa.ray.types.html#deisa.ray.types.DeisaArray">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">DeisaArray</span><span class="p">(</span><span class="n">da</span><span class="o">.</span><span class="n">Array</span><span class="p">):</span>
     <span class="k">def</span><span class="w"> </span><span class="fm">__new__</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">dask</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">chunks</span><span class="p">,</span> <span class="n">t</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">meta</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">shape</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">        </span><span class="sd">"""</span>
 <span class="sd">        Create a Dask array instance carrying DEISA timestep metadata.</span>
 
 <span class="sd">        Parameters</span>
@@ -495,11 +520,11 @@
 <span class="sd">        DeisaArray</span>
 <span class="sd">            New array object with the same construction semantics as</span>
 <span class="sd">            :class:`dask.array.Array`.</span>
-<span class="sd">        &quot;&quot;&quot;</span>
+<span class="sd">        """</span>
         <span class="k">return</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__new__</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">dask</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">chunks</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">dtype</span><span class="p">,</span> <span class="n">meta</span><span class="o">=</span><span class="n">meta</span><span class="p">,</span> <span class="n">shape</span><span class="o">=</span><span class="n">shape</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">dask</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">chunks</span><span class="p">,</span> <span class="n">t</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">meta</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">shape</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">        </span><span class="sd">"""</span>
 <span class="sd">        Store timestep metadata on the array.</span>
 
 <span class="sd">        Parameters</span>
@@ -518,34 +543,41 @@
 <span class="sd">            Optional Dask meta object.</span>
 <span class="sd">        shape : tuple[int, ...] or None, optional</span>
 <span class="sd">            Full array shape.</span>
-<span class="sd">        &quot;&quot;&quot;</span>
+
+<span class="sd">        Notes</span>
+<span class="sd">        -----</span>
+<span class="sd">        Construction is performed by :meth:`__new__`; this initializer only</span>
+<span class="sd">        records the timestep. The remaining parameters are accepted so the</span>
+<span class="sd">        signature matches :class:`dask.array.Array`.</span>
+<span class="sd">        """</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">t</span> <span class="o">=</span> <span class="n">t</span>
 
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">timestep</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">        </span><span class="sd">"""</span>
 <span class="sd">        Return the simulation timestep associated with this array.</span>
 
 <span class="sd">        Returns</span>
 <span class="sd">        -------</span>
 <span class="sd">        int</span>
 <span class="sd">            Timestep provided when the array was created.</span>
-<span class="sd">        &quot;&quot;&quot;</span>
+<span class="sd">        """</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">t</span>
 
 <div class="viewcode-block" id="DeisaArray.to_zarr">
 <a class="viewcode-back" href="../../../deisa.ray.types.html#deisa.ray.types.DeisaArray.to_zarr">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">to_zarr</span><span class="p">(</span>
-        <span class="bp">self</span><span class="p">,</span> <span class="n">url</span><span class="p">,</span> <span class="n">component</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">storage_options</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">region</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">compute</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">return_stored</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="s2">&quot;a&quot;</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">url</span><span class="p">,</span> <span class="n">component</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">storage_options</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">region</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">compute</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">return_stored</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="s2">"a"</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">        </span><span class="sd">"""</span>
 <span class="sd">        Save this array using the Zarr storage format.</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
 <span class="sd">        url : str or pathlib.Path</span>
-<span class="sd">            Directory, store, or path-like target passed to</span>
-<span class="sd">            :func:`dask.array.to_zarr`.</span>
+<span class="sd">            Local filesystem target. The path is expanded and resolved with</span>
+<span class="sd">            ``pathlib`` before it is passed to :func:`dask.array.to_zarr`, so</span>
+<span class="sd">            remote URLs are not supported by this convenience method.</span>
 <span class="sd">        component : str or None, optional</span>
 <span class="sd">            Component path inside the Zarr store.</span>
 <span class="sd">        storage_options : dict or None, optional</span>
@@ -557,18 +589,22 @@
 <span class="sd">        return_stored : bool, optional</span>
 <span class="sd">            Whether Dask should return stored chunks. Defaults to ``False``.</span>
 <span class="sd">        mode : str, optional</span>
-<span class="sd">            Zarr write mode. Defaults to ``&quot;a&quot;``.</span>
+<span class="sd">            Zarr write mode. Defaults to ``"a"``.</span>
 
 <span class="sd">        Returns</span>
 <span class="sd">        -------</span>
 <span class="sd">        Any</span>
-<span class="sd">            Return value from :func:`dask.array.to_zarr`.</span>
+<span class="sd">            Return value from :func:`dask.array.to_zarr`. With the default</span>
+<span class="sd">            arguments (``compute=True`` and ``return_stored=False``) Dask</span>
+<span class="sd">            normally returns ``None``; the stored collection is returned when</span>
+<span class="sd">            ``return_stored=True``.</span>
 
 <span class="sd">        Notes</span>
 <span class="sd">        -----</span>
 <span class="sd">        This method persists the array first, resolves local path-like targets</span>
-<span class="sd">        to absolute paths, and then delegates to :func:`dask.array.to_zarr`.</span>
-<span class="sd">        &quot;&quot;&quot;</span>
+<span class="sd">        to absolute paths with ``pathlib``, and then delegates to</span>
+<span class="sd">        :func:`dask.array.to_zarr`.</span>
+<span class="sd">        """</span>
 
         <span class="n">full_path</span> <span class="o">=</span> <span class="n">pathlib</span><span class="o">.</span><span class="n">Path</span><span class="p">(</span><span class="n">url</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
         <span class="k">return</span> <span class="n">da</span><span class="o">.</span><span class="n">to_zarr</span><span class="p">(</span>
@@ -586,7 +622,7 @@
 <div class="viewcode-block" id="DeisaArray.to_hdf5">
 <a class="viewcode-back" href="../../../deisa.ray.types.html#deisa.ray.types.DeisaArray.to_hdf5">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">to_hdf5</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">fname</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">dataset</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">        </span><span class="sd">"""</span>
 <span class="sd">        Save data to a HDF5 file (using HDF5 VDS).</span>
 
 <span class="sd">        Parameters</span>
@@ -598,10 +634,11 @@
 
 <span class="sd">        Notes</span>
 <span class="sd">        -----</span>
-<span class="sd">        This method creates files for each chunk, then links the</span>
-<span class="sd">        files using HDF5 VDS. The chunk file is named as</span>
-<span class="sd">        `.{filename}-{chunk_position}.h5`.</span>
-<span class="sd">        &quot;&quot;&quot;</span>
+<span class="sd">        This method creates one file per chunk, then links those files with</span>
+<span class="sd">        HDF5 VDS. Chunk files are hidden and named</span>
+<span class="sd">        ``.{stem}-{dataset}-{chunk_position}{suffix}`` next to ``fname``.</span>
+<span class="sd">        See :func:`to_hdf5` for details.</span>
+<span class="sd">        """</span>
 
         <span class="n">to_hdf5</span><span class="p">(</span><span class="n">fname</span><span class="p">,</span> <span class="p">{</span><span class="n">dataset</span><span class="p">:</span> <span class="bp">self</span><span class="p">})</span></div>
 </div>
@@ -611,7 +648,7 @@
 <div class="viewcode-block" id="chunk_fname">
 <a class="viewcode-back" href="../../../deisa.ray.types.html#deisa.ray.types.chunk_fname">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">chunk_fname</span><span class="p">(</span><span class="n">fname</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">dataset</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">block_id</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">()):</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Create the hidden HDF5 filename for one stored chunk.</span>
 
 <span class="sd">    Parameters</span>
@@ -627,14 +664,14 @@
 <span class="sd">    -------</span>
 <span class="sd">    pathlib.Path</span>
 <span class="sd">        Hidden chunk file path next to ``fname``.</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    """</span>
 
     <span class="n">path</span> <span class="o">=</span> <span class="n">pathlib</span><span class="o">.</span><span class="n">Path</span><span class="p">(</span><span class="n">fname</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
     <span class="n">parents</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">suffix</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">parents</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="p">,</span> <span class="n">path</span><span class="o">.</span><span class="n">suffix</span>
-    <span class="n">chunk_str</span> <span class="o">=</span> <span class="s2">&quot;-&quot;</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="nb">str</span><span class="p">,</span> <span class="n">block_id</span><span class="p">))</span>
+    <span class="n">chunk_str</span> <span class="o">=</span> <span class="s2">"-"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="nb">str</span><span class="p">,</span> <span class="n">block_id</span><span class="p">))</span>
 
     <span class="c1"># Hidden name for the chunk files</span>
-    <span class="n">new_name</span> <span class="o">=</span> <span class="s2">&quot;.&quot;</span> <span class="o">+</span> <span class="n">name</span> <span class="o">+</span> <span class="s2">&quot;-&quot;</span> <span class="o">+</span> <span class="n">dataset</span> <span class="o">+</span> <span class="sa">f</span><span class="s2">&quot;-</span><span class="si">{</span><span class="n">chunk_str</span><span class="si">}</span><span class="s2">&quot;</span> <span class="o">+</span> <span class="n">suffix</span>
+    <span class="n">new_name</span> <span class="o">=</span> <span class="s2">"."</span> <span class="o">+</span> <span class="n">name</span> <span class="o">+</span> <span class="s2">"-"</span> <span class="o">+</span> <span class="n">dataset</span> <span class="o">+</span> <span class="sa">f</span><span class="s2">"-</span><span class="si">{</span><span class="n">chunk_str</span><span class="si">}</span><span class="s2">"</span> <span class="o">+</span> <span class="n">suffix</span>
 
     <span class="k">return</span> <span class="n">parents</span> <span class="o">/</span> <span class="n">new_name</span></div>
 
@@ -643,7 +680,7 @@
 <div class="viewcode-block" id="save_chunk">
 <a class="viewcode-back" href="../../../deisa.ray.types.html#deisa.ray.types.save_chunk">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">save_chunk</span><span class="p">(</span><span class="n">chunk</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">fname</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">dataset</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">block_id</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Save one chunk to an individual HDF5 file.</span>
 
 <span class="sd">    Parameters</span>
@@ -655,19 +692,21 @@
 <span class="sd">    dataset : str</span>
 <span class="sd">        Dataset name to create in the chunk file.</span>
 <span class="sd">    block_id : tuple[int, ...] or None, optional</span>
-<span class="sd">        Chunk grid position used in the chunk filename.</span>
+<span class="sd">        Chunk grid position used in the chunk filename. The default ``None``</span>
+<span class="sd">        is only a signature placeholder; a real chunk position must be given</span>
+<span class="sd">        for the filename to be constructed.</span>
 
 <span class="sd">    Returns</span>
 <span class="sd">    -------</span>
 <span class="sd">    None</span>
 <span class="sd">        Writes the chunk file for later VDS assembly.</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    """</span>
 
     <span class="kn">import</span><span class="w"> </span><span class="nn">h5py</span>
 
     <span class="n">filename</span> <span class="o">=</span> <span class="n">chunk_fname</span><span class="p">(</span><span class="n">fname</span><span class="p">,</span> <span class="n">dataset</span><span class="p">,</span> <span class="n">block_id</span><span class="p">)</span>
 
-    <span class="k">with</span> <span class="n">h5py</span><span class="o">.</span><span class="n">File</span><span class="p">(</span><span class="n">filename</span><span class="p">,</span> <span class="s2">&quot;w&quot;</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+    <span class="k">with</span> <span class="n">h5py</span><span class="o">.</span><span class="n">File</span><span class="p">(</span><span class="n">filename</span><span class="p">,</span> <span class="s2">"w"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
         <span class="n">f</span><span class="o">.</span><span class="n">create_dataset</span><span class="p">(</span><span class="n">dataset</span><span class="p">,</span> <span class="n">data</span><span class="o">=</span><span class="n">chunk</span><span class="p">)</span></div>
 
 
@@ -682,7 +721,7 @@
     <span class="n">nb_chunks_per_dim</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span>
     <span class="n">data_dtype</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Create an HDF5 virtual dataset aggregating all chunk files.</span>
 
 <span class="sd">    Parameters</span>
@@ -703,12 +742,15 @@
 <span class="sd">    Returns</span>
 <span class="sd">    -------</span>
 <span class="sd">    None</span>
-<span class="sd">        Creates or updates ``fname`` with the virtual dataset.</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">        Creates ``fname`` if needed and adds the virtual dataset. The file is</span>
+<span class="sd">        opened in append mode so several datasets can share one file; an</span>
+<span class="sd">        existing dataset with the same name is not replaced and raises the</span>
+<span class="sd">        usual ``h5py`` error.</span>
+<span class="sd">    """</span>
 
     <span class="kn">import</span><span class="w"> </span><span class="nn">h5py</span>
 
-    <span class="c1"># Defines the layout of the VDS file (it&#39;s shape) as the same as the dask array</span>
+    <span class="c1"># Defines the layout of the VDS file (it's shape) as the same as the dask array</span>
     <span class="n">layout</span> <span class="o">=</span> <span class="n">h5py</span><span class="o">.</span><span class="n">VirtualLayout</span><span class="p">(</span><span class="n">shape</span><span class="o">=</span><span class="n">data_shape</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">data_dtype</span><span class="p">)</span>
 
     <span class="k">for</span> <span class="n">block_id</span> <span class="ow">in</span> <span class="n">np</span><span class="o">.</span><span class="n">ndindex</span><span class="p">(</span><span class="n">nb_chunks_per_dim</span><span class="p">):</span>
@@ -720,10 +762,10 @@
 
         <span class="n">layout</span><span class="p">[</span><span class="n">selection</span><span class="p">]</span> <span class="o">=</span> <span class="n">vsource</span>
 
-    <span class="c1"># Use the append (&quot;a&quot;) mode for saving, this enables the creation of different datasets in the same file.</span>
-    <span class="k">with</span> <span class="n">h5py</span><span class="o">.</span><span class="n">File</span><span class="p">(</span><span class="n">fname</span><span class="p">,</span> <span class="s2">&quot;a&quot;</span><span class="p">,</span> <span class="n">libver</span><span class="o">=</span><span class="s2">&quot;latest&quot;</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+    <span class="c1"># Use the append ("a") mode for saving, this enables the creation of different datasets in the same file.</span>
+    <span class="k">with</span> <span class="n">h5py</span><span class="o">.</span><span class="n">File</span><span class="p">(</span><span class="n">fname</span><span class="p">,</span> <span class="s2">"a"</span><span class="p">,</span> <span class="n">libver</span><span class="o">=</span><span class="s2">"latest"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
         <span class="c1"># Create the hdf5 dataset inside of the VDS file, the fillvalue sets that</span>
-        <span class="c1"># if a file didn&#39;t exists yet or can&#39;t be found when the VDS was open, it</span>
+        <span class="c1"># if a file didn't exists yet or can't be found when the VDS was open, it</span>
         <span class="c1"># will fill the -1 value in the place corresponding to that file.</span>
         <span class="n">f</span><span class="o">.</span><span class="n">create_virtual_dataset</span><span class="p">(</span><span class="n">dataset</span><span class="p">,</span> <span class="n">layout</span><span class="p">,</span> <span class="n">fillvalue</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span></div>
 
@@ -732,7 +774,7 @@
 <div class="viewcode-block" id="to_hdf5">
 <a class="viewcode-back" href="../../../deisa.ray.types.html#deisa.ray.types.to_hdf5">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">to_hdf5</span><span class="p">(</span><span class="n">fname</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">sources</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">DeisaArray</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Save data to a HDF5 file (using HDF5 VDS).</span>
 
 <span class="sd">    Parameters</span>
@@ -749,11 +791,13 @@
 
 <span class="sd">    Notes</span>
 <span class="sd">    -----</span>
-<span class="sd">    This method creates files for each chunk, then links the</span>
-<span class="sd">    files using HDF5 VDS. The chunk file is named as</span>
-<span class="sd">    `.{filename}-{dataset}-{chunk_position}.h5`. This may cause</span>
-<span class="sd">    errors with datasets with special characters in the name.</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    This function creates one file per chunk, then links those files with</span>
+<span class="sd">    HDF5 VDS. Chunk files are hidden and named</span>
+<span class="sd">    ``.{stem}-{dataset}-{chunk_position}{suffix}`` next to ``fname`` (for</span>
+<span class="sd">    example ``.state-temperature-0-0.h5``). Dataset names containing path</span>
+<span class="sd">    separators or unusual characters may produce awkward or invalid chunk</span>
+<span class="sd">    filenames, so simple dataset names are recommended.</span>
+<span class="sd">    """</span>
 
     <span class="n">full_path</span> <span class="o">=</span> <span class="n">pathlib</span><span class="o">.</span><span class="n">Path</span><span class="p">(</span><span class="n">fname</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
 
@@ -788,16 +832,36 @@
 
 <span class="nd">@dataclass</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">_CallbackConfig</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Registration record for one analytics callback.</span>
+
+<span class="sd">    ``simulation_callback`` is called with one keyword argument per entry in</span>
+<span class="sd">    ``arrays_description``. ``exception_handler`` receives any exception the</span>
+<span class="sd">    callback raises, except ``TimeoutError`` and ``AssertionError`` which are</span>
+<span class="sd">    re-raised by the execution loop. ``when`` selects the trigger policy.</span>
+
+<span class="sd">    The remaining fields are per-timestep bookkeeping owned by</span>
+<span class="sd">    :meth:`deisa.ray.window_handler.Deisa._inspect_callbacks`.</span>
+<span class="sd">    """</span>
+
     <span class="n">simulation_callback</span><span class="p">:</span> <span class="n">Callable</span>
     <span class="n">arrays_description</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Window</span><span class="p">]</span>
     <span class="n">exception_handler</span><span class="p">:</span> <span class="n">Callable</span>
-    <span class="n">when</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">&quot;AND&quot;</span><span class="p">,</span> <span class="s2">&quot;OR&quot;</span><span class="p">]</span>
+    <span class="n">when</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">"AND"</span><span class="p">,</span> <span class="s2">"OR"</span><span class="p">]</span>
+    <span class="c1"># --- per-timestep bookkeeping, managed by Deisa._inspect_callbacks ---</span>
+    <span class="c1"># Timestep the fields below refer to. When a newer timestep is seen the</span>
+    <span class="c1"># state is reset so the callback can fire again.</span>
+    <span class="n">state_timestep</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="c1"># "AND" mode: whether the callback already fired for ``state_timestep``.</span>
+    <span class="n">fired_this_timestep</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="c1"># "OR" mode: names of the callback's own arrays whose update has already</span>
+    <span class="c1"># triggered a call for ``state_timestep``.</span>
+    <span class="n">consumed_names</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">set</span><span class="p">)</span>
 
 
 <div class="viewcode-block" id="DaskArrayData">
 <a class="viewcode-back" href="../../../deisa.ray.types.html#deisa.ray.types.DaskArrayData">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">DaskArrayData</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Information about a Dask array being built.</span>
 
 <span class="sd">    Tracks metadata and per-timestep state for a Dask array assembled from</span>
@@ -811,46 +875,50 @@
 <span class="sd">    Attributes</span>
 <span class="sd">    ----------</span>
 <span class="sd">    name : str</span>
-<span class="sd">        Array name without timestep suffix.</span>
+<span class="sd">        Array name without the timestep suffix.</span>
 <span class="sd">    fully_defined : asyncio.Event</span>
-<span class="sd">        Set when every chunk owner has been registered.</span>
+<span class="sd">        Set by the head actor once a complete array has been enqueued while</span>
+<span class="sd">        distributed scheduling is enabled. It is currently only used as a</span>
+<span class="sd">        readiness record and is not awaited anywhere.</span>
 <span class="sd">    nb_chunks_per_dim : tuple[int, ...] or None</span>
-<span class="sd">        Number of chunks per dimension. Set when first chunk owner is</span>
+<span class="sd">        Number of chunks per dimension. Set when the first chunk owner is</span>
 <span class="sd">        registered.</span>
 <span class="sd">    nb_chunks : int or None</span>
-<span class="sd">        Total number of chunks in the array. Set when first chunk owner</span>
+<span class="sd">        Total number of chunks in the array. Set when the first chunk owner</span>
 <span class="sd">        is registered.</span>
 <span class="sd">    chunks_size : list[list[int | None]] or None</span>
-<span class="sd">        For each dimension, the size of chunks in that dimension. None</span>
-<span class="sd">        values indicate unknown chunk sizes.</span>
+<span class="sd">        For each dimension, the size of chunks in that dimension. ``None``</span>
+<span class="sd">        values indicate chunk sizes that have not been reported yet.</span>
 <span class="sd">    dtype_by_timestep : dict[Timestep, np.dtype]</span>
-<span class="sd">        NumPy dtype for each timestep, set when chunk data arrives.</span>
-<span class="sd">    position_to_node_actorID : dict[tuple[int, ...], int]</span>
-<span class="sd">        Mapping from chunk position to the scheduling actor responsible</span>
-<span class="sd">        for that chunk.</span>
+<span class="sd">        NumPy dtype for each timestep, set when chunk data arrives and</span>
+<span class="sd">        consumed when the full array is built.</span>
+<span class="sd">    position_to_node_actorID : dict[tuple[int, ...], ActorID]</span>
+<span class="sd">        Mapping from chunk position to the scheduling actor responsible for</span>
+<span class="sd">        that chunk.</span>
 <span class="sd">    position_to_bridgeID : dict[tuple, int]</span>
 <span class="sd">        Mapping from chunk position to the producing bridge ID.</span>
 <span class="sd">    nb_scheduling_actors : int or None</span>
-<span class="sd">        Number of unique scheduling actors owning chunks of this array.</span>
-<span class="sd">        Set when all chunk owners are known.</span>
-<span class="sd">    chunk_refs : dict[Timestep, list[ray.ObjectRef]]</span>
-<span class="sd">        For each timestep, the list of per-actor references that keep</span>
-<span class="sd">        chunk payloads alive in the object store.</span>
-<span class="sd">    pos_to_ref_by_timestep : defaultdict</span>
-<span class="sd">        For each timestep, the (position, ref) pairs provided by scheduling</span>
-<span class="sd">        actors. Used when distributed scheduling is disabled.</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">        Number of unique scheduling actors owning chunks of this array. Set</span>
+<span class="sd">        once all chunk owners are known.</span>
+<span class="sd">    chunk_refs : dict[Timestep, list[ray.ObjectRef] | asyncio.Future]</span>
+<span class="sd">        Per-timestep bookkeeping. While a timestep is being created the entry</span>
+<span class="sd">        is a placeholder :class:`asyncio.Future`; it is then replaced by the</span>
+<span class="sd">        list of per-actor references that keep the chunk payloads alive in</span>
+<span class="sd">        the object store.</span>
+<span class="sd">    pos_to_ref_by_timestep : dict[Timestep, list[tuple[tuple, ray.ObjectRef]]]</span>
+<span class="sd">        For each timestep, the ``(chunk_position, double_ref)`` pairs reported</span>
+<span class="sd">        by the scheduling actors. Used when the full Dask array is built.</span>
+<span class="sd">    """</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">        </span><span class="sd">"""</span>
 <span class="sd">        Initialise per-array metadata containers.</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
 <span class="sd">        name : str</span>
 <span class="sd">            Array name as registered with the head actor.</span>
-
-<span class="sd">        &quot;&quot;&quot;</span>
+<span class="sd">        """</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">name</span> <span class="o">=</span> <span class="n">name</span>
 
         <span class="c1"># This will be set when we know, for each chunk, the scheduling actor in charge of it.</span>
@@ -875,7 +943,7 @@
 
         <span class="c1"># Each reference comes from one scheduling actor. The reference a list of</span>
         <span class="c1"># ObjectRefs, each ObjectRef corresponding to a chunk. These references</span>
-        <span class="c1"># shouldn&#39;t be used directly. They exists only to release the memory</span>
+        <span class="c1"># shouldn't be used directly. They exists only to release the memory</span>
         <span class="c1"># automatically.</span>
         <span class="c1"># When the array is buit, these references are put in the object store, and the</span>
         <span class="c1"># global reference is added to the Dask graph. Then, the list is cleared.</span>
@@ -893,7 +961,7 @@
         <span class="n">node_actor_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
         <span class="n">bridge_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">        </span><span class="sd">"""</span>
 <span class="sd">        Register a scheduling actor as the owner of a chunk at a specific position.</span>
 
 <span class="sd">        This method records which scheduling actor is responsible for a chunk</span>
@@ -908,8 +976,8 @@
 <span class="sd">            The position of the chunk in the array decomposition.</span>
 <span class="sd">        size : tuple[int, ...]</span>
 <span class="sd">            The size of the chunk along each dimension.</span>
-<span class="sd">        node_actor_id : int</span>
-<span class="sd">            Scheduling actor that owns this chunk.</span>
+<span class="sd">        node_actor_id : ActorID</span>
+<span class="sd">            Scheduling actor (a Ray node ID string) that owns this chunk.</span>
 <span class="sd">        bridge_id : int</span>
 <span class="sd">            Bridge identifier that produced the chunk (used for lookups).</span>
 
@@ -918,8 +986,9 @@
 <span class="sd">        AssertionError</span>
 <span class="sd">            If the chunk position is out of bounds, or if subsequent chunks</span>
 <span class="sd">            have inconsistent dimensions or sizes compared to the first chunk.</span>
-<span class="sd">        &quot;&quot;&quot;</span>
-        <span class="c1"># TODO should be done just once</span>
+<span class="sd">        """</span>
+        <span class="c1"># Initialize the chunk grid from the first registered chunk. Later</span>
+        <span class="c1"># registrations must agree with it.</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">nb_chunks_per_dim</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">nb_chunks_per_dim</span> <span class="o">=</span> <span class="n">nb_chunks_per_dim</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">nb_chunks</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">prod</span><span class="p">(</span><span class="n">nb_chunks_per_dim</span><span class="p">)</span>
@@ -929,21 +998,21 @@
             <span class="k">assert</span> <span class="bp">self</span><span class="o">.</span><span class="n">nb_chunks_per_dim</span> <span class="o">==</span> <span class="n">nb_chunks_per_dim</span>
             <span class="k">assert</span> <span class="bp">self</span><span class="o">.</span><span class="n">chunks_size</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
 
-        <span class="c1"># TODO this actually should be done each time</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">position_to_node_actorID</span><span class="p">[</span><span class="n">position</span><span class="p">]</span> <span class="o">=</span> <span class="n">node_actor_id</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">position_to_bridgeID</span><span class="p">[</span><span class="n">position</span><span class="p">]</span> <span class="o">=</span> <span class="n">bridge_id</span>
         <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">pos</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">position</span><span class="p">):</span>
             <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">chunks_size</span><span class="p">[</span><span class="n">i</span><span class="p">][</span><span class="n">pos</span><span class="p">]</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-                <span class="c1"># NOTE : Verify this</span>
+                <span class="c1"># First report for this chunk index; record its size.</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">chunks_size</span><span class="p">[</span><span class="n">i</span><span class="p">][</span><span class="n">pos</span><span class="p">]</span> <span class="o">=</span> <span class="n">size</span><span class="p">[</span><span class="n">i</span><span class="p">]</span>
             <span class="k">else</span><span class="p">:</span>
+                <span class="c1"># Repeated registrations must describe the same chunk size.</span>
                 <span class="k">assert</span> <span class="bp">self</span><span class="o">.</span><span class="n">chunks_size</span><span class="p">[</span><span class="n">i</span><span class="p">][</span><span class="n">pos</span><span class="p">]</span> <span class="o">==</span> <span class="n">size</span><span class="p">[</span><span class="n">i</span><span class="p">]</span></div>
 
 
 <div class="viewcode-block" id="DaskArrayData.update_dtype">
 <a class="viewcode-back" href="../../../deisa.ray.types.html#deisa.ray.types.DaskArrayData.update_dtype">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">update_dtype</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">timestep</span><span class="p">:</span> <span class="n">Timestep</span><span class="p">,</span> <span class="n">dtype</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">        </span><span class="sd">"""</span>
 <span class="sd">        Record or validate the dtype for an array timestep.</span>
 
 <span class="sd">        Parameters</span>
@@ -957,7 +1026,7 @@
 <span class="sd">        ------</span>
 <span class="sd">        AssertionError</span>
 <span class="sd">            If a different dtype was already registered for ``timestep``.</span>
-<span class="sd">        &quot;&quot;&quot;</span>
+<span class="sd">        """</span>
         <span class="k">if</span> <span class="n">timestep</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">dtype_by_timestep</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">dtype_by_timestep</span><span class="p">[</span><span class="n">timestep</span><span class="p">]</span> <span class="o">=</span> <span class="n">dtype</span>
         <span class="k">else</span><span class="p">:</span>
@@ -969,15 +1038,16 @@
     <span class="k">def</span><span class="w"> </span><span class="nf">add_chunk_ref</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span> <span class="n">chunk_ref</span><span class="p">:</span> <span class="n">ray</span><span class="o">.</span><span class="n">ObjectRef</span><span class="p">,</span> <span class="n">timestep</span><span class="p">:</span> <span class="n">Timestep</span><span class="p">,</span> <span class="n">pos_to_ref</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">tuple</span><span class="p">,</span> <span class="n">ray</span><span class="o">.</span><span class="n">ObjectRef</span><span class="p">]</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">        </span><span class="sd">"""</span>
 <span class="sd">        Add a reference sent by a scheduling actor.</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
 <span class="sd">        chunk_ref : ray.ObjectRef</span>
-<span class="sd">            Ray object reference to a chunk sent by a scheduling actor.</span>
+<span class="sd">            Reference returned by ``ray.put`` for the list of chunk</span>
+<span class="sd">            references sent by one scheduling actor.</span>
 <span class="sd">        timestep : Timestep</span>
-<span class="sd">            The timestep this chunk belongs to.</span>
+<span class="sd">            The timestep the chunks belong to.</span>
 <span class="sd">        pos_to_ref : dict[tuple, ray.ObjectRef]</span>
 <span class="sd">            Mapping of chunk position to the (double) Ray ObjectRef provided</span>
 <span class="sd">            by the scheduling actor for this timestep.</span>
@@ -993,18 +1063,16 @@
 <span class="sd">        This method adds the chunk reference to the list for the given</span>
 <span class="sd">        timestep. It returns True only when all chunk owners are known</span>
 <span class="sd">        and all have sent their chunks for this timestep.</span>
-<span class="sd">        &quot;&quot;&quot;</span>
+<span class="sd">        """</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">chunk_refs</span><span class="p">[</span><span class="n">timestep</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">chunk_ref</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">pos_to_ref_by_timestep</span><span class="p">[</span><span class="n">timestep</span><span class="p">]</span> <span class="o">+=</span> <span class="nb">list</span><span class="p">(</span><span class="n">pos_to_ref</span><span class="o">.</span><span class="n">items</span><span class="p">())</span>
 
-        <span class="c1"># We don&#39;t know all the owners yet</span>
-        <span class="c1"># TODO this method is useless now because we no longer &quot;send&quot; this data at every timestep.</span>
-        <span class="c1"># before it was needed since the nb_chunks could in theory change and we were giving info about</span>
-        <span class="c1"># array as well. This is no longer the case. Can someone confirm?</span>
+        <span class="c1"># Registration of all chunk owners must finish before a timestep can</span>
+        <span class="c1"># be considered complete.</span>
         <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">position_to_node_actorID</span><span class="p">)</span> <span class="o">!=</span> <span class="bp">self</span><span class="o">.</span><span class="n">nb_chunks</span><span class="p">:</span>
             <span class="k">return</span> <span class="kc">False</span>
 
-        <span class="c1"># done once only and then never again - move it somewhere else?</span>
+        <span class="c1"># The number of owners is stable once all chunk metadata is known.</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">nb_scheduling_actors</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">nb_scheduling_actors</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">position_to_node_actorID</span><span class="o">.</span><span class="n">values</span><span class="p">()))</span>
 
@@ -1016,20 +1084,25 @@
 <div class="viewcode-block" id="DaskArrayData.get_full_array">
 <a class="viewcode-back" href="../../../deisa.ray.types.html#deisa.ray.types.DaskArrayData.get_full_array">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">get_full_array</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">timestep</span><span class="p">:</span> <span class="n">Timestep</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">distributing_scheduling_enabled</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">da</span><span class="o">.</span><span class="n">Array</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">        </span><span class="sd">"""</span>
 <span class="sd">        Return the full Dask array for a given timestep.</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
 <span class="sd">        timestep : Timestep</span>
 <span class="sd">            The timestep for which the full array should be returned.</span>
+<span class="sd">        distributing_scheduling_enabled : bool</span>
+<span class="sd">            When ``True``, build the graph from :class:`ChunkRef` placeholders</span>
+<span class="sd">            so the distributed scheduler can route tasks to the actors that</span>
+<span class="sd">            own the chunks. When ``False``, inline the chunk references</span>
+<span class="sd">            directly in the graph.</span>
 
 <span class="sd">        Returns</span>
 <span class="sd">        -------</span>
-<span class="sd">        da.Array</span>
+<span class="sd">        DeisaArray</span>
 <span class="sd">            A Dask array representing the full decomposed array for the given</span>
 <span class="sd">            timestep. The array is constructed from chunk references stored</span>
-<span class="sd">            in Ray&#39;s object store.</span>
+<span class="sd">            in Ray's object store and carries the timestep in ``.t``.</span>
 
 <span class="sd">        Raises</span>
 <span class="sd">        ------</span>
@@ -1040,17 +1113,18 @@
 <span class="sd">        Notes</span>
 <span class="sd">        -----</span>
 <span class="sd">        When distributed scheduling is enabled the graph uses :class:`ChunkRef`</span>
-<span class="sd">        placeholders that keep data owner information. Otherwise the concrete</span>
-<span class="sd">        chunk payloads are inlined. Chunk reference lists are deleted after</span>
-<span class="sd">        embedding in the graph to avoid leaking memory.</span>
-<span class="sd">        &quot;&quot;&quot;</span>
+<span class="sd">        placeholders that keep the data-owner information. Otherwise the</span>
+<span class="sd">        chunk references are inlined directly as graph values. Per-timestep</span>
+<span class="sd">        reference lists are deleted after being embedded in the graph, and</span>
+<span class="sd">        the dtype entry is popped, to avoid leaking bookkeeping state.</span>
+<span class="sd">        """</span>
         <span class="k">assert</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">position_to_node_actorID</span><span class="p">)</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">nb_chunks</span>
         <span class="k">assert</span> <span class="bp">self</span><span class="o">.</span><span class="n">nb_chunks</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">nb_chunks_per_dim</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
         <span class="k">assert</span> <span class="n">timestep</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">dtype_by_timestep</span>
 
         <span class="c1"># We need to add the timestep since the same name can be used several times for different</span>
         <span class="c1"># timesteps</span>
-        <span class="n">dask_name</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">_</span><span class="si">{</span><span class="n">timestep</span><span class="si">}</span><span class="s2">&quot;</span>
+        <span class="n">dask_name</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">_</span><span class="si">{</span><span class="n">timestep</span><span class="si">}</span><span class="s2">"</span>
         <span class="n">dtype</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">dtype_by_timestep</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">timestep</span><span class="p">)</span>
 
         <span class="k">del</span> <span class="bp">self</span><span class="o">.</span><span class="n">chunk_refs</span><span class="p">[</span><span class="n">timestep</span><span class="p">]</span>
@@ -1071,8 +1145,9 @@
         <span class="k">else</span><span class="p">:</span>
             <span class="n">graph</span> <span class="o">=</span> <span class="p">{(</span><span class="n">dask_name</span><span class="p">,)</span> <span class="o">+</span> <span class="n">position</span><span class="p">:</span> <span class="n">ref</span> <span class="k">for</span> <span class="n">position</span><span class="p">,</span> <span class="n">ref</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">pos_to_ref_by_timestep</span><span class="p">[</span><span class="n">timestep</span><span class="p">]}</span>
 
-        <span class="c1"># Needed for prepare iteration otherwise key lookup fails since iteration does not yet exist</span>
-        <span class="c1"># TODO ensure flow is as expected</span>
+        <span class="c1"># The references are now embedded in the graph, so drop the</span>
+        <span class="c1"># per-timestep bookkeeping to release memory and to keep a later</span>
+        <span class="c1"># rebuild from seeing stale entries.</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">pos_to_ref_by_timestep</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">timestep</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
 
         <span class="n">dsk</span> <span class="o">=</span> <span class="n">HighLevelGraph</span><span class="o">.</span><span class="n">from_collections</span><span class="p">(</span><span class="n">dask_name</span><span class="p">,</span> <span class="n">graph</span><span class="p">,</span> <span class="n">dependencies</span><span class="o">=</span><span class="p">())</span>

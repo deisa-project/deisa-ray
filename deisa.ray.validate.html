@@ -204,6 +204,7 @@
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.config.html">deisa.ray.config module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.errors.html">deisa.ray.errors module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.head_node.html">deisa.ray.head_node module</a></li>
+<li class="toctree-l2"><a class="reference internal" href="deisa.ray.mergeable_pca.html">deisa.ray.mergeable_pca module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.scheduling_actor.html">deisa.ray.scheduling_actor module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.types.html">deisa.ray.types module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.utils.html">deisa.ray.utils module</a></li>
@@ -251,6 +252,11 @@
         <article role="main" id="furo-main-content">
           <section id="module-deisa.ray.validate">
 <span id="deisa-ray-validate-module"></span><h1>deisa.ray.validate module<a class="headerlink" href="#module-deisa.ray.validate" title="Link to this heading">¶</a></h1>
+<p>Validation and normalization of the <code class="docutils literal notranslate"><span class="pre">arrays_metadata</span></code> argument.</p>
+<p>The bridge and the scheduling actor accept a small, user-supplied description
+of every distributed array. This module checks that description before it is
+used to derive chunk grids, so mistakes are reported at registration time
+rather than as obscure errors while building a Dask graph.</p>
 </section>
 
         </article>

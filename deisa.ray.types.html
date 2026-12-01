@@ -204,6 +204,7 @@
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.config.html">deisa.ray.config module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.errors.html">deisa.ray.errors module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.head_node.html">deisa.ray.head_node module</a></li>
+<li class="toctree-l2"><a class="reference internal" href="deisa.ray.mergeable_pca.html">deisa.ray.mergeable_pca module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.scheduling_actor.html">deisa.ray.scheduling_actor module</a></li>
 <li class="toctree-l2 current current-page"><a class="current reference internal" href="#">deisa.ray.types module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="deisa.ray.utils.html">deisa.ray.utils module</a></li>
@@ -251,6 +252,11 @@
         <article role="main" id="furo-main-content">
           <section id="module-deisa.ray.types">
 <span id="deisa-ray-types-module"></span><h1>deisa.ray.types module<a class="headerlink" href="#module-deisa.ray.types" title="Link to this heading">¶</a></h1>
+<p>Data structures shared by the bridge, the actors, and the Dask scheduler.</p>
+<p>The module contains both the public callback types (<a class="reference internal" href="#deisa.ray.types.Window" title="deisa.ray.types.Window"><code class="xref py py-class docutils literal notranslate"><span class="pre">Window</span></code></a>,
+<a class="reference internal" href="#deisa.ray.types.DeisaArray" title="deisa.ray.types.DeisaArray"><code class="xref py py-class docutils literal notranslate"><span class="pre">DeisaArray</span></code></a>) and the internal bookkeeping used while chunks travel
+from simulation ranks to analytics: per-array metadata on a scheduling actor,
+per-graph scheduling state, and HDF5 helpers.</p>
 <dl class="py class">
 <dt class="sig sig-object py" id="deisa.ray.types.ArrayPerTimestep">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">deisa.ray.types.</span></span><span class="sig-name descname"><span class="pre">ArrayPerTimestep</span></span><a class="reference internal" href="_modules/deisa/ray/types.html#ArrayPerTimestep"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#deisa.ray.types.ArrayPerTimestep" title="Link to this definition">¶</a></dt>
@@ -259,13 +265,15 @@
 <p>Tracks the per-timestep chunks owned by a single scheduling actor. Each
 instance is keyed by <code class="docutils literal notranslate"><span class="pre">timestep</span></code> inside a <a class="reference internal" href="#deisa.ray.types.PartialArray" title="deisa.ray.types.PartialArray"><code class="xref py py-class docutils literal notranslate"><span class="pre">PartialArray</span></code></a>.</p>
 <dl class="py attribute">
-<dt class="sig sig-object py" id="deisa.ray.types.ArrayPerTimestep.chunks_ready_event">
-<span class="sig-name descname"><span class="pre">chunks_ready_event</span></span><a class="headerlink" href="#deisa.ray.types.ArrayPerTimestep.chunks_ready_event" title="Link to this definition">¶</a></dt>
-<dd><p>Triggered when all chunks for this timestep owned by the node actor
-have arrived and been forwarded to the head actor.</p>
+<dt class="sig sig-object py" id="deisa.ray.types.ArrayPerTimestep.chunks_ready_future">
+<span class="sig-name descname"><span class="pre">chunks_ready_future</span></span><a class="headerlink" href="#deisa.ray.types.ArrayPerTimestep.chunks_ready_future" title="Link to this definition">¶</a></dt>
+<dd><p>Completed once every chunk for this timestep owned by the node actor
+has arrived and has been forwarded to the head actor. Bridges that
+arrive first wait on this future so all callers return at the same
+point.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Type<span class="colon">:</span></dt>
-<dd class="field-odd"><p>asyncio.Event</p>
+<dd class="field-odd"><p>asyncio.Future</p>
 </dd>
 </dl>
 </dd></dl>
@@ -273,9 +281,9 @@ have arrived and been forwarded to the head actor.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="deisa.ray.types.ArrayPerTimestep.local_chunks">
 <span class="sig-name descname"><span class="pre">local_chunks</span></span><a class="headerlink" href="#deisa.ray.types.ArrayPerTimestep.local_chunks" title="Link to this definition">¶</a></dt>
-<dd><p>Mapping of <code class="docutils literal notranslate"><span class="pre">bridge_id</span></code> to the double ObjectRef for that chunk. Once
-forwarded to the head actor the value is replaced with pickled bytes
-to free memory.</p>
+<dd><p>Mapping of <code class="docutils literal notranslate"><span class="pre">bridge_id</span></code> to the Ray <code class="docutils literal notranslate"><span class="pre">ObjectRef</span></code> for that chunk. After
+the chunks are forwarded to the head actor, each value is replaced by
+the pickled reference so the actor no longer holds a live handle.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>AsyncDict[int, ray.ObjectRef | bytes]</p>
@@ -286,7 +294,8 @@ to free memory.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="deisa.ray.types.ArrayPerTimestep.dtype">
 <span class="sig-name descname"><span class="pre">dtype</span></span><a class="headerlink" href="#deisa.ray.types.ArrayPerTimestep.dtype" title="Link to this definition">¶</a></dt>
-<dd><p>Dtype shared by all chunks received for this array timestep.</p>
+<dd><p>Dtype shared by all chunks received for this array timestep. The first
+chunk sets it; later chunks must match.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>np.dtype or None</p>
@@ -310,9 +319,9 @@ tends to inline simple tuples, which would prevent proper scheduling.</p>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>ref</strong> (<em>ray.ObjectRef</em>) – Ray ObjectRef that eventually points to the chunk data. This is a
 <code class="docutils literal notranslate"><span class="pre">ref</span></code> of a <code class="docutils literal notranslate"><span class="pre">ref</span></code> produced by the patched Dask scheduler.</p></li>
-<li><p><strong>actorid</strong> (<em>int</em>) – The ID of the scheduling actor that owns this chunk.</p></li>
+<li><p><strong>actorid</strong> (<em>ActorID</em>) – Ray node ID (a string) of the scheduling actor that owns this chunk.</p></li>
 <li><p><strong>array_name</strong> (<em>str</em>) – The real name of the array, without the timestep suffix.</p></li>
-<li><p><strong>timestep</strong> (<em>Timestep</em>) – The timestep this chunk belongs to.</p></li>
+<li><p><strong>timestep</strong> (<a class="reference internal" href="deisa.ray.html#deisa.ray.Timestep" title="deisa.ray.Timestep"><em>Timestep</em></a>) – The timestep this chunk belongs to.</p></li>
 <li><p><strong>bridge_id</strong> (<em>int</em>) – Identifier of the bridge that produced this chunk.</p></li>
 </ul>
 </dd>
@@ -338,7 +347,7 @@ chunks sent by scheduling actors.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="deisa.ray.types.DaskArrayData.name">
 <span class="sig-name descname"><span class="pre">name</span></span><a class="headerlink" href="#deisa.ray.types.DaskArrayData.name" title="Link to this definition">¶</a></dt>
-<dd><p>Array name without timestep suffix.</p>
+<dd><p>Array name without the timestep suffix.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>str</p>
@@ -349,7 +358,9 @@ chunks sent by scheduling actors.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="deisa.ray.types.DaskArrayData.fully_defined">
 <span class="sig-name descname"><span class="pre">fully_defined</span></span><a class="headerlink" href="#deisa.ray.types.DaskArrayData.fully_defined" title="Link to this definition">¶</a></dt>
-<dd><p>Set when every chunk owner has been registered.</p>
+<dd><p>Set by the head actor once a complete array has been enqueued while
+distributed scheduling is enabled. It is currently only used as a
+readiness record and is not awaited anywhere.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>asyncio.Event</p>
@@ -360,7 +371,7 @@ chunks sent by scheduling actors.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="deisa.ray.types.DaskArrayData.nb_chunks_per_dim">
 <span class="sig-name descname"><span class="pre">nb_chunks_per_dim</span></span><a class="headerlink" href="#deisa.ray.types.DaskArrayData.nb_chunks_per_dim" title="Link to this definition">¶</a></dt>
-<dd><p>Number of chunks per dimension. Set when first chunk owner is
+<dd><p>Number of chunks per dimension. Set when the first chunk owner is
 registered.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Type<span class="colon">:</span></dt>
@@ -372,7 +383,7 @@ registered.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="deisa.ray.types.DaskArrayData.nb_chunks">
 <span class="sig-name descname"><span class="pre">nb_chunks</span></span><a class="headerlink" href="#deisa.ray.types.DaskArrayData.nb_chunks" title="Link to this definition">¶</a></dt>
-<dd><p>Total number of chunks in the array. Set when first chunk owner
+<dd><p>Total number of chunks in the array. Set when the first chunk owner
 is registered.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Type<span class="colon">:</span></dt>
@@ -384,8 +395,8 @@ is registered.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="deisa.ray.types.DaskArrayData.chunks_size">
 <span class="sig-name descname"><span class="pre">chunks_size</span></span><a class="headerlink" href="#deisa.ray.types.DaskArrayData.chunks_size" title="Link to this definition">¶</a></dt>
-<dd><p>For each dimension, the size of chunks in that dimension. None
-values indicate unknown chunk sizes.</p>
+<dd><p>For each dimension, the size of chunks in that dimension. <code class="docutils literal notranslate"><span class="pre">None</span></code>
+values indicate chunk sizes that have not been reported yet.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>list[list[int | None]] or None</p>
@@ -396,10 +407,11 @@ values indicate unknown chunk sizes.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="deisa.ray.types.DaskArrayData.dtype_by_timestep">
 <span class="sig-name descname"><span class="pre">dtype_by_timestep</span></span><a class="headerlink" href="#deisa.ray.types.DaskArrayData.dtype_by_timestep" title="Link to this definition">¶</a></dt>
-<dd><p>NumPy dtype for each timestep, set when chunk data arrives.</p>
+<dd><p>NumPy dtype for each timestep, set when chunk data arrives and
+consumed when the full array is built.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Type<span class="colon">:</span></dt>
-<dd class="field-odd"><p>dict[Timestep, np.dtype]</p>
+<dd class="field-odd"><p>dict[<a class="reference internal" href="deisa.ray.html#deisa.ray.Timestep" title="deisa.ray.Timestep">Timestep</a>, np.dtype]</p>
 </dd>
 </dl>
 </dd></dl>
@@ -407,11 +419,11 @@ values indicate unknown chunk sizes.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="deisa.ray.types.DaskArrayData.position_to_node_actorID">
 <span class="sig-name descname"><span class="pre">position_to_node_actorID</span></span><a class="headerlink" href="#deisa.ray.types.DaskArrayData.position_to_node_actorID" title="Link to this definition">¶</a></dt>
-<dd><p>Mapping from chunk position to the scheduling actor responsible
-for that chunk.</p>
+<dd><p>Mapping from chunk position to the scheduling actor responsible for
+that chunk.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Type<span class="colon">:</span></dt>
-<dd class="field-odd"><p>dict[tuple[int, …], int]</p>
+<dd class="field-odd"><p>dict[tuple[int, …], ActorID]</p>
 </dd>
 </dl>
 </dd></dl>
@@ -430,8 +442,8 @@ for that chunk.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="deisa.ray.types.DaskArrayData.nb_scheduling_actors">
 <span class="sig-name descname"><span class="pre">nb_scheduling_actors</span></span><a class="headerlink" href="#deisa.ray.types.DaskArrayData.nb_scheduling_actors" title="Link to this definition">¶</a></dt>
-<dd><p>Number of unique scheduling actors owning chunks of this array.
-Set when all chunk owners are known.</p>
+<dd><p>Number of unique scheduling actors owning chunks of this array. Set
+once all chunk owners are known.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>int or None</p>
@@ -442,11 +454,13 @@ Set when all chunk owners are known.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="deisa.ray.types.DaskArrayData.chunk_refs">
 <span class="sig-name descname"><span class="pre">chunk_refs</span></span><a class="headerlink" href="#deisa.ray.types.DaskArrayData.chunk_refs" title="Link to this definition">¶</a></dt>
-<dd><p>For each timestep, the list of per-actor references that keep
-chunk payloads alive in the object store.</p>
+<dd><p>Per-timestep bookkeeping. While a timestep is being created the entry
+is a placeholder <code class="xref py py-class docutils literal notranslate"><span class="pre">asyncio.Future</span></code>; it is then replaced by the
+list of per-actor references that keep the chunk payloads alive in
+the object store.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Type<span class="colon">:</span></dt>
-<dd class="field-odd"><p>dict[Timestep, list[ray.ObjectRef]]</p>
+<dd class="field-odd"><p>dict[<a class="reference internal" href="deisa.ray.html#deisa.ray.Timestep" title="deisa.ray.Timestep">Timestep</a>, list[ray.ObjectRef] | asyncio.Future]</p>
 </dd>
 </dl>
 </dd></dl>
@@ -454,11 +468,11 @@ chunk payloads alive in the object store.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="deisa.ray.types.DaskArrayData.pos_to_ref_by_timestep">
 <span class="sig-name descname"><span class="pre">pos_to_ref_by_timestep</span></span><a class="headerlink" href="#deisa.ray.types.DaskArrayData.pos_to_ref_by_timestep" title="Link to this definition">¶</a></dt>
-<dd><p>For each timestep, the (position, ref) pairs provided by scheduling
-actors. Used when distributed scheduling is disabled.</p>
+<dd><p>For each timestep, the <code class="docutils literal notranslate"><span class="pre">(chunk_position,</span> <span class="pre">double_ref)</span></code> pairs reported
+by the scheduling actors. Used when the full Dask array is built.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Type<span class="colon">:</span></dt>
-<dd class="field-odd"><p>defaultdict</p>
+<dd class="field-odd"><p>dict[<a class="reference internal" href="deisa.ray.html#deisa.ray.Timestep" title="deisa.ray.Timestep">Timestep</a>, list[tuple[tuple, ray.ObjectRef]]]</p>
 </dd>
 </dl>
 </dd></dl>
@@ -470,8 +484,9 @@ actors. Used when distributed scheduling is disabled.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>chunk_ref</strong> (<em>ray.ObjectRef</em>) – Ray object reference to a chunk sent by a scheduling actor.</p></li>
-<li><p><strong>timestep</strong> (<em>Timestep</em>) – The timestep this chunk belongs to.</p></li>
+<li><p><strong>chunk_ref</strong> (<em>ray.ObjectRef</em>) – Reference returned by <code class="docutils literal notranslate"><span class="pre">ray.put</span></code> for the list of chunk
+references sent by one scheduling actor.</p></li>
+<li><p><strong>timestep</strong> (<a class="reference internal" href="deisa.ray.html#deisa.ray.Timestep" title="deisa.ray.Timestep"><em>Timestep</em></a>) – The timestep the chunks belong to.</p></li>
 <li><p><strong>pos_to_ref</strong> (<em>dict</em><em>[</em><em>tuple</em><em>, </em><em>ray.ObjectRef</em><em>]</em>) – Mapping of chunk position to the (double) Ray ObjectRef provided
 by the scheduling actor for this timestep.</p></li>
 </ul>
@@ -496,15 +511,21 @@ and all have sent their chunks for this timestep.</p>
 <dd><p>Return the full Dask array for a given timestep.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>timestep</strong> (<em>Timestep</em>) – The timestep for which the full array should be returned.</p>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>timestep</strong> (<a class="reference internal" href="deisa.ray.html#deisa.ray.Timestep" title="deisa.ray.Timestep"><em>Timestep</em></a>) – The timestep for which the full array should be returned.</p></li>
+<li><p><strong>distributing_scheduling_enabled</strong> (<em>bool</em>) – When <code class="docutils literal notranslate"><span class="pre">True</span></code>, build the graph from <a class="reference internal" href="#deisa.ray.types.ChunkRef" title="deisa.ray.types.ChunkRef"><code class="xref py py-class docutils literal notranslate"><span class="pre">ChunkRef</span></code></a> placeholders
+so the distributed scheduler can route tasks to the actors that
+own the chunks. When <code class="docutils literal notranslate"><span class="pre">False</span></code>, inline the chunk references
+directly in the graph.</p></li>
+</ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p>A Dask array representing the full decomposed array for the given
 timestep. The array is constructed from chunk references stored
-in Ray’s object store.</p>
+in Ray’s object store and carries the timestep in <code class="docutils literal notranslate"><span class="pre">.t</span></code>.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
-<dd class="field-odd"><p>da.Array</p>
+<dd class="field-odd"><p><a class="reference internal" href="#deisa.ray.types.DeisaArray" title="deisa.ray.types.DeisaArray">DeisaArray</a></p>
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
 <dd class="field-even"><p><strong>AssertionError</strong> – If not all chunk owners have been registered, or if the number
@@ -513,9 +534,10 @@ in Ray’s object store.</p>
 </dl>
 <p class="rubric">Notes</p>
 <p>When distributed scheduling is enabled the graph uses <a class="reference internal" href="#deisa.ray.types.ChunkRef" title="deisa.ray.types.ChunkRef"><code class="xref py py-class docutils literal notranslate"><span class="pre">ChunkRef</span></code></a>
-placeholders that keep data owner information. Otherwise the concrete
-chunk payloads are inlined. Chunk reference lists are deleted after
-embedding in the graph to avoid leaking memory.</p>
+placeholders that keep the data-owner information. Otherwise the
+chunk references are inlined directly as graph values. Per-timestep
+reference lists are deleted after being embedded in the graph, and
+the dtype entry is popped, to avoid leaking bookkeeping state.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -525,7 +547,7 @@ embedding in the graph to avoid leaking memory.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>timestep</strong> (<em>Timestep</em>) – Timestep whose dtype is being recorded.</p></li>
+<li><p><strong>timestep</strong> (<a class="reference internal" href="deisa.ray.html#deisa.ray.Timestep" title="deisa.ray.Timestep"><em>Timestep</em></a>) – Timestep whose dtype is being recorded.</p></li>
 <li><p><strong>dtype</strong> (<em>numpy.dtype</em>) – Dtype reported for chunks in this timestep.</p></li>
 </ul>
 </dd>
@@ -548,7 +570,7 @@ it initializes the array dimensions.</p>
 <li><p><strong>nb_chunks_per_dim</strong> (<em>tuple</em><em>[</em><em>int</em><em>, </em><em>...</em><em>]</em>) – Number of chunks per dimension in the array decomposition.</p></li>
 <li><p><strong>position</strong> (<em>tuple</em><em>[</em><em>int</em><em>, </em><em>...</em><em>]</em>) – The position of the chunk in the array decomposition.</p></li>
 <li><p><strong>size</strong> (<em>tuple</em><em>[</em><em>int</em><em>, </em><em>...</em><em>]</em>) – The size of the chunk along each dimension.</p></li>
-<li><p><strong>node_actor_id</strong> (<em>int</em>) – Scheduling actor that owns this chunk.</p></li>
+<li><p><strong>node_actor_id</strong> (<em>ActorID</em>) – Scheduling actor (a Ray node ID string) that owns this chunk.</p></li>
 <li><p><strong>bridge_id</strong> (<em>int</em>) – Bridge identifier that produced the chunk (used for lookups).</p></li>
 </ul>
 </dd>
@@ -592,9 +614,10 @@ it initializes the array dimensions.</p>
 </dd>
 </dl>
 <p class="rubric">Notes</p>
-<p>This method creates files for each chunk, then links the
-files using HDF5 VDS. The chunk file is named as
-<cite>.{filename}-{chunk_position}.h5</cite>.</p>
+<p>This method creates one file per chunk, then links those files with
+HDF5 VDS. Chunk files are hidden and named
+<code class="docutils literal notranslate"><span class="pre">.{stem}-{dataset}-{chunk_position}{suffix}</span></code> next to <code class="docutils literal notranslate"><span class="pre">fname</span></code>.
+See <a class="reference internal" href="#deisa.ray.types.to_hdf5" title="deisa.ray.types.to_hdf5"><code class="xref py py-func docutils literal notranslate"><span class="pre">to_hdf5()</span></code></a> for details.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -604,8 +627,9 @@ files using HDF5 VDS. The chunk file is named as
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>url</strong> (<em>str</em><em> or </em><em>pathlib.Path</em>) – Directory, store, or path-like target passed to
-<code class="xref py py-func docutils literal notranslate"><span class="pre">dask.array.to_zarr()</span></code>.</p></li>
+<li><p><strong>url</strong> (<em>str</em><em> or </em><em>pathlib.Path</em>) – Local filesystem target. The path is expanded and resolved with
+<code class="docutils literal notranslate"><span class="pre">pathlib</span></code> before it is passed to <code class="xref py py-func docutils literal notranslate"><span class="pre">dask.array.to_zarr()</span></code>, so
+remote URLs are not supported by this convenience method.</p></li>
 <li><p><strong>component</strong> (<em>str</em><em> or </em><em>None</em><em>, </em><em>optional</em>) – Component path inside the Zarr store.</p></li>
 <li><p><strong>storage_options</strong> (<em>dict</em><em> or </em><em>None</em><em>, </em><em>optional</em>) – Storage options forwarded to Dask for fsspec-backed targets.</p></li>
 <li><p><strong>region</strong> (<em>tuple</em><em>[</em><em>slice</em><em>, </em><em>...</em><em>] or </em><em>None</em><em>, </em><em>optional</em>) – Region to write within an existing array.</p></li>
@@ -615,7 +639,10 @@ files using HDF5 VDS. The chunk file is named as
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>Return value from <code class="xref py py-func docutils literal notranslate"><span class="pre">dask.array.to_zarr()</span></code>.</p>
+<dd class="field-even"><p>Return value from <code class="xref py py-func docutils literal notranslate"><span class="pre">dask.array.to_zarr()</span></code>. With the default
+arguments (<code class="docutils literal notranslate"><span class="pre">compute=True</span></code> and <code class="docutils literal notranslate"><span class="pre">return_stored=False</span></code>) Dask
+normally returns <code class="docutils literal notranslate"><span class="pre">None</span></code>; the stored collection is returned when
+<code class="docutils literal notranslate"><span class="pre">return_stored=True</span></code>.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>Any</p>
@@ -623,7 +650,8 @@ files using HDF5 VDS. The chunk file is named as
 </dl>
 <p class="rubric">Notes</p>
 <p>This method persists the array first, resolves local path-like targets
-to absolute paths, and then delegates to <code class="xref py py-func docutils literal notranslate"><span class="pre">dask.array.to_zarr()</span></code>.</p>
+to absolute paths with <code class="docutils literal notranslate"><span class="pre">pathlib</span></code>, and then delegates to
+<code class="xref py py-func docutils literal notranslate"><span class="pre">dask.array.to_zarr()</span></code>.</p>
 </dd></dl>
 
 </dd></dl>
@@ -638,7 +666,8 @@ scheduled by a <code class="xref py py-class docutils literal notranslate"><span
 <dl class="py attribute">
 <dt class="sig sig-object py" id="deisa.ray.types.GraphInfo.scheduled_event">
 <span class="sig-name descname"><span class="pre">scheduled_event</span></span><a class="headerlink" href="#deisa.ray.types.GraphInfo.scheduled_event" title="Link to this definition">¶</a></dt>
-<dd><p>Event set once the graph has been submitted to Ray.</p>
+<dd><p>Event set once the graph has been submitted to Ray and all result
+references are known.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>asyncio.Event</p>
@@ -650,10 +679,11 @@ scheduled by a <code class="xref py py-class docutils literal notranslate"><span
 <dt class="sig sig-object py" id="deisa.ray.types.GraphInfo.refs">
 <span class="sig-name descname"><span class="pre">refs</span></span><a class="headerlink" href="#deisa.ray.types.GraphInfo.refs" title="Link to this definition">¶</a></dt>
 <dd><p>Mapping from task key to the <em>double</em> Ray ObjectRef returned by the
-patched Dask-on-Ray scheduler.</p>
+patched Dask-on-Ray scheduler. Task keys are normally tuples, and
+seeded <code class="docutils literal notranslate"><span class="pre">initial_refs</span></code> are stored here too.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Type<span class="colon">:</span></dt>
-<dd class="field-odd"><p>dict[str, ray.ObjectRef]</p>
+<dd class="field-odd"><p>dict[GraphKey, ray.ObjectRef]</p>
 </dd>
 </dl>
 </dd></dl>
@@ -670,8 +700,10 @@ the set of locally owned chunks and per-timestep chunk collections.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="deisa.ray.types.PartialArray.ready_event">
 <span class="sig-name descname"><span class="pre">ready_event</span></span><a class="headerlink" href="#deisa.ray.types.PartialArray.ready_event" title="Link to this definition">¶</a></dt>
-<dd><p>Set once all local bridges have provided metadata for the array and
-the head actor has been notified.</p>
+<dd><p>Reserved for signalling that all local bridges have provided metadata
+for the array. It is initialized here but is not currently set or
+awaited; readiness is enforced by the bridge barrier and
+<code class="docutils literal notranslate"><span class="pre">SchedulingActor.finalize_registration</span></code> instead.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>asyncio.Event</p>
@@ -709,7 +741,7 @@ lookup when forwarding payloads.</p>
 <dd><p>Per-timestep structures that hold chunk references as they arrive.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Type<span class="colon">:</span></dt>
-<dd class="field-odd"><p>AsyncDict[Timestep, <a class="reference internal" href="#deisa.ray.types.ArrayPerTimestep" title="deisa.ray.types.ArrayPerTimestep">ArrayPerTimestep</a>]</p>
+<dd class="field-odd"><p>AsyncDict[<a class="reference internal" href="deisa.ray.html#deisa.ray.Timestep" title="deisa.ray.Timestep">Timestep</a>, <a class="reference internal" href="#deisa.ray.types.ArrayPerTimestep" title="deisa.ray.types.ArrayPerTimestep">ArrayPerTimestep</a>]</p>
 </dd>
 </dl>
 </dd></dl>
@@ -727,13 +759,15 @@ is sent to an actor, tasks marked with this class will be delegated to
 the specified actor.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>actor_id</strong> (<em>int</em>) – The ID of the scheduling actor that should schedule this task.</p>
+<dd class="field-odd"><p><strong>actor_id</strong> (<em>ActorID</em>) – Identifier (a Ray node ID string) of the scheduling actor that owns
+the task this marker stands for.</p>
 </dd>
 </dl>
 <p class="rubric">Notes</p>
 <p>This is used to handle cross-actor task dependencies in distributed
 Dask computations where different parts of the task graph are handled
-by different scheduling actors.</p>
+by different scheduling actors. <code class="xref py py-meth docutils literal notranslate"><span class="pre">SchedulingActor.schedule_graph()</span></code>
+replaces each marker with a remote <code class="docutils literal notranslate"><span class="pre">get_value</span></code> call.</p>
 </dd></dl>
 
 <dl class="py class">
@@ -744,14 +778,17 @@ by different scheduling actors.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>name</strong> (<em>str</em>) – Name of the array passed to a registered analytics callback.</p></li>
-<li><p><strong>size</strong> (<em>int</em><em>, </em><em>optional</em>) – Number of latest timesteps to pass for this array. Defaults to 1.</p></li>
+<li><p><strong>name</strong> (<em>str</em>) – Name of the array passed to a registered analytics callback. It must
+match a key in the bridge’s <code class="docutils literal notranslate"><span class="pre">arrays_metadata</span></code> and the name used in
+<code class="docutils literal notranslate"><span class="pre">Bridge.send</span></code>.</p></li>
+<li><p><strong>size</strong> (<em>int</em><em> or </em><em>None</em><em>, </em><em>optional</em>) – Number of latest timesteps to pass for this array. Defaults to 1.
+<code class="docutils literal notranslate"><span class="pre">None</span></code> is treated like 1 when the callback arguments are built.</p></li>
 </ul>
 </dd>
 </dl>
 <p class="rubric">Examples</p>
 <p>Request the latest five <code class="docutils literal notranslate"><span class="pre">temperature</span></code> arrays in a callback:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">deisa</span><span class="o">.</span><span class="n">register_callback</span><span class="p">(</span><span class="n">callback</span><span class="p">,</span> <span class="n">Window</span><span class="p">(</span><span class="s2">&quot;temperature&quot;</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="mi">5</span><span class="p">))</span>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">deisa</span><span class="o">.</span><span class="n">register_callback</span><span class="p">(</span><span class="n">callback</span><span class="p">,</span> <span class="n">Window</span><span class="p">(</span><span class="s2">"temperature"</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="mi">5</span><span class="p">))</span>
 </pre></div>
 </div>
 </dd></dl>
@@ -793,7 +830,10 @@ by different scheduling actors.</p>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>Creates or updates <code class="docutils literal notranslate"><span class="pre">fname</span></code> with the virtual dataset.</p>
+<dd class="field-even"><p>Creates <code class="docutils literal notranslate"><span class="pre">fname</span></code> if needed and adds the virtual dataset. The file is
+opened in append mode so several datasets can share one file; an
+existing dataset with the same name is not replaced and raises the
+usual <code class="docutils literal notranslate"><span class="pre">h5py</span></code> error.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>None</p>
@@ -811,7 +851,9 @@ by different scheduling actors.</p>
 <li><p><strong>chunk</strong> (<em>numpy.ndarray</em>) – Chunk payload to write.</p></li>
 <li><p><strong>fname</strong> (<em>str</em>) – Final HDF5 VDS file path used to derive the chunk filename.</p></li>
 <li><p><strong>dataset</strong> (<em>str</em>) – Dataset name to create in the chunk file.</p></li>
-<li><p><strong>block_id</strong> (<em>tuple</em><em>[</em><em>int</em><em>, </em><em>...</em><em>] or </em><em>None</em><em>, </em><em>optional</em>) – Chunk grid position used in the chunk filename.</p></li>
+<li><p><strong>block_id</strong> (<em>tuple</em><em>[</em><em>int</em><em>, </em><em>...</em><em>] or </em><em>None</em><em>, </em><em>optional</em>) – Chunk grid position used in the chunk filename. The default <code class="docutils literal notranslate"><span class="pre">None</span></code>
+is only a signature placeholder; a real chunk position must be given
+for the filename to be constructed.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -842,10 +884,12 @@ by different scheduling actors.</p>
 </dd>
 </dl>
 <p class="rubric">Notes</p>
-<p>This method creates files for each chunk, then links the
-files using HDF5 VDS. The chunk file is named as
-<cite>.{filename}-{dataset}-{chunk_position}.h5</cite>. This may cause
-errors with datasets with special characters in the name.</p>
+<p>This function creates one file per chunk, then links those files with
+HDF5 VDS. Chunk files are hidden and named
+<code class="docutils literal notranslate"><span class="pre">.{stem}-{dataset}-{chunk_position}{suffix}</span></code> next to <code class="docutils literal notranslate"><span class="pre">fname</span></code> (for
+example <code class="docutils literal notranslate"><span class="pre">.state-temperature-0-0.h5</span></code>). Dataset names containing path
+separators or unusual characters may produce awkward or invalid chunk
+filenames, so simple dataset names are recommended.</p>
 </dd></dl>
 
 </section>
@@ -907,7 +951,7 @@ errors with datasets with special characters in the name.</p>
             <ul>
 <li><a class="reference internal" href="#">deisa.ray.types module</a><ul>
 <li><a class="reference internal" href="#deisa.ray.types.ArrayPerTimestep"><code class="docutils literal notranslate"><span class="pre">ArrayPerTimestep</span></code></a><ul>
-<li><a class="reference internal" href="#deisa.ray.types.ArrayPerTimestep.chunks_ready_event"><code class="docutils literal notranslate"><span class="pre">ArrayPerTimestep.chunks_ready_event</span></code></a></li>
+<li><a class="reference internal" href="#deisa.ray.types.ArrayPerTimestep.chunks_ready_future"><code class="docutils literal notranslate"><span class="pre">ArrayPerTimestep.chunks_ready_future</span></code></a></li>
 <li><a class="reference internal" href="#deisa.ray.types.ArrayPerTimestep.local_chunks"><code class="docutils literal notranslate"><span class="pre">ArrayPerTimestep.local_chunks</span></code></a></li>
 <li><a class="reference internal" href="#deisa.ray.types.ArrayPerTimestep.dtype"><code class="docutils literal notranslate"><span class="pre">ArrayPerTimestep.dtype</span></code></a></li>
 </ul>
